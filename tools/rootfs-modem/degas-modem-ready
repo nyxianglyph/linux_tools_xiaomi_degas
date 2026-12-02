@@ -1,0 +1,11 @@
+#!/bin/sh
+# Wait for the modem to report READY (md1:4), then clear the start stamp.
+# ModemManager is ordered after this unit.
+for i in $(seq 1 90); do
+	case "$(cut -d' ' -f1 /sys/kernel/ccci/boot 2>/dev/null)" in
+	md1:4) rm -f /var/lib/degas-modem.loading; sync; echo "degas-modem: READY after ${i}s"; exit 0 ;;
+	esac
+	sleep 1
+done
+echo "degas-modem: not READY ($(head -1 /sys/kernel/ccci/boot 2>/dev/null))"
+exit 1

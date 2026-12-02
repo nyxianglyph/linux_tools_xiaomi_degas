@@ -1,0 +1,39 @@
+diff --git a/src/plugins/mtk-soc/mm-mtk-mipc.c b/src/plugins/mtk-soc/mm-mtk-mipc.c
+index f5ae6d0..4440e19 100644
+--- a/src/plugins/mtk-soc/mm-mtk-mipc.c
++++ b/src/plugins/mtk-soc/mm-mtk-mipc.c
+@@ -512,14 +512,16 @@ find_tlv_impl (GBytes        *payload,
+     const guint8 *data;
+     gsize         pos = 0;
+     gboolean      seen = FALSE;
++    gboolean      array_head = FALSE;
+ 
+     g_return_val_if_fail (payload != NULL, FALSE);
+ 
+     data = g_bytes_get_data (payload, &size);
+     while (pos < size) {
+-        guint16 current_kind;
+-        guint16 current_len;
+-        gsize   padded;
++        guint16  current_kind;
++        guint16  current_len;
++        gsize    padded;
++        gboolean array_desc;
+ 
+         if (size - pos < 4)
+             goto truncated;
+@@ -528,7 +530,13 @@ find_tlv_impl (GBytes        *payload,
+         padded = ((gsize) 4 + current_len + 7) & ~(gsize) 7;
+         if (padded > size - pos)
+             goto truncated;
+-        if (current_kind == kind) {
++        /* An array TLV is an empty 0x8xxx head followed by an 8 byte
++         * descriptor {u16 0, u16 0, u16 first element tag, u16 count}; the
++         * elements come later under their own 0xffxx tags. The descriptor
++         * looks like an empty kind 0 TLV and is not a RESULT. */
++        array_desc = array_head && current_kind == 0 && current_len == 0;
++        array_head = current_len == 0 && (current_kind & 0x8000);
++        if (current_kind == kind && !array_desc) {
+             if (seen) {
+                 g_set_error_literal (error, MM_MTK_MIPC_ERROR,
+                                      MM_MTK_MIPC_ERROR_DUPLICATE,

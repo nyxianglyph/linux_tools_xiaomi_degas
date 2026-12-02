@@ -1,0 +1,14 @@
+[Unit]
+Description=degas modem: wait for READY
+After=mtk-ccci-owner.service
+Requires=mtk-ccci-owner.service
+Before=ModemManager.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/degas-modem-ready
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

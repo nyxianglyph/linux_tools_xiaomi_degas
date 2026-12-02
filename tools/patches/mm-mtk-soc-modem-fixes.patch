@@ -1,0 +1,238 @@
+diff --git a/src/plugins/mtk-soc/mm-broadband-modem-mtk-soc.c b/src/plugins/mtk-soc/mm-broadband-modem-mtk-soc.c
+index 710d640..914e482 100644
+--- a/src/plugins/mtk-soc/mm-broadband-modem-mtk-soc.c
++++ b/src/plugins/mtk-soc/mm-broadband-modem-mtk-soc.c
+@@ -14,19 +14,24 @@
+ #include "mm-broadband-modem.h"
+ #include "mm-broadband-modem-mtk-soc.h"
+ #include "mm-iface-modem.h"
++#include "mm-iface-modem-voice.h"
+ #include "mm-log-object.h"
+ #include "mm-modem-helpers.h"
+ #include "mm-port-serial-at.h"
+ 
+ static void iface_modem_init (MMIfaceModemInterface *iface);
++static void iface_modem_voice_init (MMIfaceModemVoiceInterface *iface);
+ static void load_signal_quality (MMIfaceModem *self, GAsyncReadyCallback callback, gpointer user_data);
+ static guint load_signal_quality_finish (MMIfaceModem *self, GAsyncResult *res, GError **error);
++static void load_access_technologies (MMIfaceModem *self, GAsyncReadyCallback callback, gpointer user_data);
++static gboolean load_access_technologies_finish (MMIfaceModem *self, GAsyncResult *res, MMModemAccessTechnology *access_technologies, guint *mask, GError **error);
+ 
+ G_DEFINE_TYPE_EXTENDED (MMBroadbandModemMtkSoc,
+                         mm_broadband_modem_mtk_soc,
+                         MM_TYPE_BROADBAND_MODEM,
+                         0,
+-                        G_IMPLEMENT_INTERFACE (MM_TYPE_IFACE_MODEM, iface_modem_init))
++                        G_IMPLEMENT_INTERFACE (MM_TYPE_IFACE_MODEM, iface_modem_init)
++                        G_IMPLEMENT_INTERFACE (MM_TYPE_IFACE_MODEM_VOICE, iface_modem_voice_init))
+ 
+ typedef struct {
+     GPtrArray *sim_slots;
+@@ -620,6 +625,8 @@ iface_modem_init (MMIfaceModemInterface *iface)
+     iface->set_primary_sim_slot_finish = set_primary_sim_slot_finish;
+     iface->load_signal_quality = load_signal_quality;
+     iface->load_signal_quality_finish = load_signal_quality_finish;
++    iface->load_access_technologies = load_access_technologies;
++    iface->load_access_technologies_finish = load_access_technologies_finish;
+     iface->create_bearer = create_bearer;
+     iface->create_bearer_finish = create_bearer_finish;
+     iface->load_supported_capabilities = load_supported_capabilities;
+@@ -728,6 +735,198 @@ load_signal_quality (MMIfaceModem       *self,
+                               (GAsyncReadyCallback) ecsq_ready, task);
+ }
+ 
++/*****************************************************************************/
++/* Access technology from the same +ECSQ response.                            */
++/*                                                                            */
++/* The generic code takes the access technology from the AcT field of the     */
++/* registration reports, and on this MD that drifts to GSM/EDGE while the     */
++/* data call runs on LTE + NR.  +ECSQ has one line per RAT; the 8th field is  */
++/* the RAT (0x1000 LTE, 0x8000 NR) and the 7th its RSRP, with sentinel values */
++/* on the lines of RATs that are not in use.  When neither LTE nor NR is      */
++/* measured the registration based value is left alone.                       */
++
++static MMModemAccessTechnology
++parse_ecsq_act (const gchar *response)
++{
++    MMModemAccessTechnology act = MM_MODEM_ACCESS_TECHNOLOGY_UNKNOWN;
++    g_auto(GStrv) lines = NULL;
++    guint i;
++
++    lines = g_strsplit (response, "\n", -1);
++    for (i = 0; lines[i]; i++) {
++        g_autofree gchar *line = g_strdup (g_strstrip (lines[i]));
++        g_auto(GStrv) fields = NULL;
++        gint rsrp_raw, rat;
++
++        if (!g_str_has_prefix (line, "+ECSQ: "))
++            continue;
++        fields = g_strsplit (line + strlen ("+ECSQ: "), ",", -1);
++        if (g_strv_length (fields) < 8)
++            continue;
++        if (!mm_get_int_from_str (g_strstrip (fields[6]), &rsrp_raw) ||
++            !mm_get_int_from_str (g_strstrip (fields[7]), &rat))
++            continue;
++        if (rsrp_raw >= 0 || rsrp_raw == -512)
++            continue;
++        if (rat == 0x1000)
++            act |= MM_MODEM_ACCESS_TECHNOLOGY_LTE;
++        else if (rat == 0x8000)
++            act |= MM_MODEM_ACCESS_TECHNOLOGY_5GNR;
++    }
++    return act;
++}
++
++static gboolean
++load_access_technologies_finish (MMIfaceModem            *self,
++                                 GAsyncResult            *res,
++                                 MMModemAccessTechnology *access_technologies,
++                                 guint                   *mask,
++                                 GError                 **error)
++{
++    gssize value;
++
++    value = g_task_propagate_int (G_TASK (res), error);
++    if (value < 0)
++        return FALSE;
++    *access_technologies = (MMModemAccessTechnology) value;
++    *mask = MM_MODEM_ACCESS_TECHNOLOGY_ANY;
++    return TRUE;
++}
++
++static void
++ecsq_act_ready (MMBaseModem  *self,
++                GAsyncResult *res,
++                GTask        *task)
++{
++    GError                 *error = NULL;
++    const gchar            *response;
++    MMModemAccessTechnology act;
++
++    response = mm_base_modem_at_command_finish (self, res, &error);
++    if (!response) {
++        g_task_return_error (task, error);
++        g_object_unref (task);
++        return;
++    }
++
++    act = parse_ecsq_act (response);
++    if (act == MM_MODEM_ACCESS_TECHNOLOGY_UNKNOWN)
++        g_task_return_new_error (task, MM_CORE_ERROR, MM_CORE_ERROR_FAILED,
++                                 "+ECSQ reports neither LTE nor NR");
++    else
++        g_task_return_int (task, (gssize) act);
++    g_object_unref (task);
++}
++
++static void
++load_access_technologies (MMIfaceModem       *self,
++                          GAsyncReadyCallback callback,
++                          gpointer            user_data)
++{
++    GTask *task;
++
++    task = g_task_new (self, NULL, callback, user_data);
++    mm_base_modem_at_command (MM_BASE_MODEM (self), "+ECSQ", 5, FALSE,
++                              (GAsyncReadyCallback) ecsq_act_ready, task);
++}
++
++/*****************************************************************************/
++/* Voice event reporting without +CLIP.                                       */
++/*                                                                            */
++/* AT+CLIP=0 and AT+CLIP=1 take 14.6 s on this MD (measured by hand, both     */
++/* directions; the other commands of the sequence answer at once).  The       */
++/* generic code gives each of them 3 s and then sends the next one while the  */
++/* modem is still busy; during disabling that left the AT channel and then    */
++/* every other CCCI channel silent until the next boot, so the modem could    */
++/* not be enabled again and a restarted ModemManager found no AT port.  Send  */
++/* only +CRC and +CCWA; +CLIP keeps its default until calls are worked on.    */
++
++typedef struct {
++    const gchar *commands[3];
++    guint        next;
++} VoiceEventsContext;
++
++static gboolean
++voice_unsolicited_events_finish (MMIfaceModemVoice *self,
++                                 GAsyncResult      *res,
++                                 GError           **error)
++{
++    return g_task_propagate_boolean (G_TASK (res), error);
++}
++
++static void voice_events_step (GTask *task);
++
++static void
++voice_events_command_ready (MMBaseModem  *self,
++                            GAsyncResult *res,
++                            GTask        *task)
++{
++    g_autoptr(GError) error = NULL;
++
++    if (!mm_base_modem_at_command_finish (self, res, &error))
++        mm_obj_dbg (self, "couldn't set voice event reporting: %s", error->message);
++    voice_events_step (task);
++}
++
++static void
++voice_events_step (GTask *task)
++{
++    VoiceEventsContext *ctx = g_task_get_task_data (task);
++    const gchar        *command = ctx->commands[ctx->next];
++
++    if (!command) {
++        g_task_return_boolean (task, TRUE);
++        g_object_unref (task);
++        return;
++    }
++    ctx->next++;
++    mm_base_modem_at_command (MM_BASE_MODEM (g_task_get_source_object (task)),
++                              command, 3, FALSE,
++                              (GAsyncReadyCallback) voice_events_command_ready, task);
++}
++
++static void
++voice_events_run (MMIfaceModemVoice  *self,
++                  gboolean            enable,
++                  GAsyncReadyCallback callback,
++                  gpointer            user_data)
++{
++    VoiceEventsContext *ctx;
++    GTask              *task;
++
++    ctx = g_new0 (VoiceEventsContext, 1);
++    ctx->commands[0] = enable ? "+CRC=1" : "+CRC=0";
++    ctx->commands[1] = enable ? "+CCWA=1" : "+CCWA=0";
++    task = g_task_new (self, NULL, callback, user_data);
++    g_task_set_task_data (task, ctx, g_free);
++    voice_events_step (task);
++}
++
++static void
++voice_enable_unsolicited_events (MMIfaceModemVoice  *self,
++                                 GAsyncReadyCallback callback,
++                                 gpointer            user_data)
++{
++    voice_events_run (self, TRUE, callback, user_data);
++}
++
++static void
++voice_disable_unsolicited_events (MMIfaceModemVoice  *self,
++                                  GAsyncReadyCallback callback,
++                                  gpointer            user_data)
++{
++    voice_events_run (self, FALSE, callback, user_data);
++}
++
++static void
++iface_modem_voice_init (MMIfaceModemVoiceInterface *iface)
++{
++    iface->enable_unsolicited_events = voice_enable_unsolicited_events;
++    iface->enable_unsolicited_events_finish = voice_unsolicited_events_finish;
++    iface->disable_unsolicited_events = voice_disable_unsolicited_events;
++    iface->disable_unsolicited_events_finish = voice_unsolicited_events_finish;
++}
++
+ /*****************************************************************************/
+ /* Early power-up.                                                            */
+ /*                                                                            */

@@ -1,0 +1,43 @@
+#!/bin/sh
+# Read-only views of the stock modem partitions for the CCCI owner.
+# Nothing here may ever write: each partition is first made read-only at the
+# block layer, then mounted ro without journal replay (noload).
+set -eu
+V=/mnt/vendor
+
+ro_mount() {	# <partlabel> <mountpoint>
+	dev=$(readlink -f "/dev/disk/by-partlabel/$1")
+	[ -b "$dev" ] || { echo "degas-modem: no partition $1"; exit 1; }
+	blockdev --setro "$dev"
+	mkdir -p "$2"
+	mountpoint -q "$2" && return 0
+	mount -t ext4 -o ro,noload,nosuid,nodev,noexec "$dev" "$2"
+}
+
+ro_mount nvdata    $V/nvdata
+ro_mount nvcfg     $V/nvcfg
+ro_mount protect1  $V/protect_f
+ro_mount protect2  $V/protect_s
+ro_mount mcf_ota_a $V/mcf_ota
+ro_mount opcust    /opcust
+
+# raw partitions the kernel only reads (NVRAM cache fill, DRDI image)
+for p in nvram modem_a modem_b; do
+	blockdev --setro "$(readlink -f /dev/disk/by-partlabel/$p)"
+done
+
+# stock vendor (modem configuration files) out of super, slot a
+if ! mountpoint -q /vendor; then
+	sp=$(readlink -f /dev/disk/by-partlabel/super)
+	dm=$(dmsetup ls 2>/dev/null | awk '$1=="vendor_a"{print $1}')
+	if [ -z "$dm" ]; then
+		n=$(/usr/local/sbin/lpmap "$sp" "$(cat /sys/class/block/${sp##*/}/dev)" vendor_a 0)
+		vdev=/dev/$n
+	else
+		vdev=/dev/mapper/vendor_a
+	fi
+	blockdev --setro "$vdev"
+	mkdir -p /vendor
+	mount -o ro,nosuid,nodev "$vdev" /vendor
+fi
+echo "degas-modem: read-only mounts ready"

@@ -1,0 +1,24 @@
+#!/bin/sh
+# Everything the CCCI owner needs before it may start the modem: read-only
+# NV views, the property table, the CCIF/DPMAIF modules and the kernel pin.
+# A stamp is left until the modem has reached READY (degas-modem-ready); if
+# it is still there on the next boot the modem is skipped instead of looping.
+set -eu
+STAMP=/var/lib/degas-modem.loading
+
+if [ -e "$STAMP" ]; then
+	echo "degas-modem: the previous start did not reach READY, skipping (remove $STAMP to retry)"
+	exit 1
+fi
+[ -e /dev/ccci_monitor ] || { echo "degas-modem: no CCCI core (ccci_md_all)"; exit 1; }
+
+/usr/local/sbin/degas-modem-mounts
+/usr/local/sbin/degas-modem-props
+touch "$STAMP"; sync
+modprobe ccci_ccif
+modprobe ccci_dpmaif
+
+K=$(cat /proc/sys/kernel/osrelease)
+N=$(sha256sum /sys/kernel/notes | cut -d' ' -f1)
+sed -e "s/@KERNEL@/$K/" -e "s/@NOTES@/$N/" /etc/mtk-ccci/mtk-ccci.env.in > /etc/default/mtk-ccci
+install -d -m 700 /var/lib/mtk-ccci /var/lib/mtk-ccci/private /var/lib/mtk-ccci/overlay

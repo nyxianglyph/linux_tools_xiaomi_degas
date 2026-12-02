@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+# Build the property table the CCCI owner answers the modem's
+# "query AP system property" RPC from.  Everything comes from this device:
+# the whitelisted keys of the factory opcust carrier.prop (what HyperOS'
+# init applies; the modem checks the IMEI signature against
+# ro.product.vendor.name) on top of the stock vendor build.prop.
+# The values never leave the phone; only key names are printed.
+import os, sys
+
+OUT = "/etc/mtk-ccci/md_sys_props.conf"
+CARRIER = "/opcust/etc/carrier.prop"
+WHITE = "/opcust/etc/carrier_prop_white_keys_list"
+VENDOR = ["/vendor/build.prop", "/vendor/default.prop"]
+
+
+def props(path):
+    try:
+        text = open(path, "rb").read().decode("utf-8", "ignore")
+    except OSError:
+        return
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        yield key.strip(), value.strip()
+
+
+table = {}
+for path in VENDOR:
+    for key, value in props(path):
+        table[key] = value
+allowed = set()
+try:
+    for line in open(WHITE, "rb").read().decode("utf-8", "ignore").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and not line.startswith("ro.boot."):
+            allowed.add(line)
+except OSError:
+    sys.exit("degas-modem-props: opcust whitelist not readable")
+carrier = [(k, v) for k, v in props(CARRIER) if k in allowed]
+if not carrier:
+    sys.exit("degas-modem-props: no whitelisted carrier property found")
+for key, value in carrier:
+    table[key] = value
+
+os.makedirs(os.path.dirname(OUT), exist_ok=True)
+fd = os.open(OUT + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+with os.fdopen(fd, "w") as out:
+    for key in sorted(table):
+        out.write("%s=%s\n" % (key, table[key]))
+os.replace(OUT + ".tmp", OUT)
+print("degas-modem-props: %d properties, from opcust: %s"
+      % (len(table), " ".join(sorted(k for k, _ in carrier))))

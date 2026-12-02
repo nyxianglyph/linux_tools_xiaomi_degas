@@ -1,0 +1,22 @@
+[Unit]
+Description=MediaTek CCCI modem owner (starts MD1, serves its FS and RPC)
+After=degas-modem-prepare.service
+Requires=degas-modem-prepare.service
+ConditionPathExists=/dev/ccci_monitor
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/default/mtk-ccci
+ExecStart=/usr/bin/python3 /usr/libexec/mtk-ccci/start_owner.py
+# closing the owner stops the modem, and a hot restart is not safe
+Restart=no
+UMask=0077
+RuntimeDirectory=mtk-ccci
+RuntimeDirectoryMode=0700
+NoNewPrivileges=yes
+# the FS/RPC trace quotes NV file contents: keep it out of the journal
+StandardOutput=null
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,12 @@
+[Unit]
+Description=degas modem: read-only NV views, properties, CCIF/DPMAIF
+After=degas-wifi.service local-fs.target
+Requires=degas-wifi.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/degas-modem-prepare
+
+[Install]
+WantedBy=multi-user.target
