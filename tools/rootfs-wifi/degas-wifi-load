@@ -1,0 +1,29 @@
+#!/bin/sh
+# Load the degas Wi-Fi stack (MT6897 consys, gen4m). The modules are
+# blacklisted for udev: if a load ever takes the phone down, the stamp left
+# behind makes the next boot skip it instead of looping.
+STAMP=/var/lib/degas-wifi.loading
+NV=/lib/firmware/mediatek/mt6897/WIFI
+
+if [ -e "$STAMP" ]; then
+	echo "degas-wifi: the previous load did not finish, skipping (remove $STAMP to retry)"
+	exit 0
+fi
+
+# Calibration data and MAC: read-only copy out of nvdata, never mounted
+if [ ! -s "$NV" ]; then
+	mkdir -p "$(dirname "$NV")"
+	debugfs -c -R "dump /APCFG/APRDEB/WIFI $NV" /dev/disk/by-partlabel/nvdata >/dev/null 2>&1
+	[ -s "$NV" ] || { echo "degas-wifi: no NVRAM in nvdata"; exit 1; }
+fi
+
+touch "$STAMP"; sync
+for m in connadp connfem conninfra wmt_chrdev_wifi wlan_drv_gen4m_6897; do
+	modprobe "$m" || { echo "degas-wifi: modprobe $m failed"; rm -f "$STAMP"; exit 1; }
+done
+for i in $(seq 1 30); do
+	[ -e /sys/class/net/wlan0 ] && break
+	sleep 1
+done
+rm -f "$STAMP"; sync
+[ -e /sys/class/net/wlan0 ]

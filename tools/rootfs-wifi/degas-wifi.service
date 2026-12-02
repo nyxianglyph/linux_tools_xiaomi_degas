@@ -1,0 +1,13 @@
+[Unit]
+Description=degas Wi-Fi (MT6897 consys) module load
+After=systemd-modules-load.service local-fs.target
+Before=NetworkManager.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/degas-wifi-load
+TimeoutStartSec=90
+
+[Install]
+WantedBy=multi-user.target
