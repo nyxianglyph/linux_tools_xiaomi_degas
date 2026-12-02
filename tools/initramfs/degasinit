@@ -1,0 +1,161 @@
+#!/degas/busybox sh
+# degas stage S1 init. Read-only towards storage: mounts nothing from UFS.
+# USB gadget: ACM console (/dev/ttyACM* on the PC) + NCM network
+# (phone 172.16.42.1, PC gets 172.16.42.2 via DHCP), telnet on port 23.
+
+# Applets live under /degas: LK appends the stock ramdisks, which unpack over
+# this initramfs and may bring their own /bin.
+/degas/busybox mkdir -p /degas/bin /proc /sys /dev /tmp /run
+/degas/busybox --install -s /degas/bin
+export PATH=/degas/bin
+
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev 2>/dev/null
+mkdir -p /dev/pts && mount -t devpts devpts /dev/pts
+mount -t tmpfs tmpfs /tmp
+mount -t configfs configfs /sys/kernel/config
+mount -t debugfs debugfs /sys/kernel/debug
+mount -t pstore pstore /sys/fs/pstore 2>/dev/null
+
+log() { echo "degasinit: $*" > /dev/kmsg; }
+log "start, $(cat /proc/uptime)"
+
+# --- USB gadget -------------------------------------------------------------
+G=/sys/kernel/config/usb_gadget/degas
+UDC=""
+for i in $(seq 1 50); do
+	UDC=$(ls /sys/class/udc 2>/dev/null | head -n1)
+	[ -n "$UDC" ] && break
+	sleep 0.2
+done
+if [ -z "$UDC" ]; then
+	log "no UDC found"
+else
+	mkdir -p $G
+	echo 0x18d1 > $G/idVendor
+	echo 0xd001 > $G/idProduct
+	mkdir -p $G/strings/0x409
+	echo "Xiaomi" > $G/strings/0x409/manufacturer
+	echo "degas mainline" > $G/strings/0x409/product
+	echo "degas-s1" > $G/strings/0x409/serialnumber
+	mkdir -p $G/functions/acm.usb0 $G/functions/ncm.usb0
+	# Fixed MACs: the host keeps one interface name and DHCP lease across
+	# re-enumeration (cable replug, suspend attempts).
+	echo 02:de:9a:50:00:01 > $G/functions/ncm.usb0/host_addr
+	echo 02:de:9a:50:00:02 > $G/functions/ncm.usb0/dev_addr
+	mkdir -p $G/configs/c.1/strings/0x409
+	echo "acm+ncm" > $G/configs/c.1/strings/0x409/configuration
+	ln -s $G/functions/acm.usb0 $G/configs/c.1/
+	ln -s $G/functions/ncm.usb0 $G/configs/c.1/
+	echo "$UDC" > $G/UDC && log "gadget bound to $UDC"
+fi
+
+# u2 PHY state after bind (block is powered: the PHY driver just wrote it)
+P=0x11e40300
+for o in 0x00 0x18 0x20 0x68 0x6c; do
+	a=$(printf '0x%x' $((P + o)))
+	log "u2phy $a=$(devmem $a 32 2>/dev/null)"
+done
+
+# mtu3 role/VBUS state: IPPC (PW_STS1, OTG_STS, U2_CTRL_0P) and MAC
+# (MISC_CTRL, POWER_MANAGEMENT, DEVICE_CONTROL); both blocks are powered here.
+for a in 0x11203e10 0x11203e18 0x11203e50 0x11201c84 0x11203404 0x1120340c; do
+	log "mtu3 $a=$(devmem $a 32 2>/dev/null)"
+done
+for r in /sys/class/usb_role/*/role; do
+	[ -e "$r" ] && log "role $r=$(cat $r)"
+done
+
+# --- network over NCM ------------------------------------------------------
+for i in $(seq 1 25); do
+	ifconfig usb0 >/dev/null 2>&1 && break
+	sleep 0.2
+done
+if ifconfig usb0 172.16.42.1 netmask 255.255.255.0 up 2>/dev/null; then
+	cat > /tmp/udhcpd.conf <<EOF
+start 172.16.42.2
+end 172.16.42.2
+interface usb0
+option subnet 255.255.255.0
+lease_file /tmp/udhcpd.leases
+EOF
+	touch /tmp/udhcpd.leases
+	udhcpd /tmp/udhcpd.conf
+	telnetd -b 172.16.42.1:23 -l /degas/bin/sh
+	log "usb0 up, telnet 172.16.42.1"
+else
+	log "no usb0"
+fi
+
+# --- boot selector -----------------------------------------------------------
+# Default: the distro rootfs in the "linux" logical partition of super.
+# Any key (power / volume) within 3 s, or degas.rescue on the cmdline, keeps
+# this rescue shell; so does any failure on the way.
+key_pressed() {
+	log "press any key within 3 s for the rescue shell"
+	pids=""
+	for e in /dev/input/event*; do
+		[ -c "$e" ] || continue
+		timeout 3 hexdump -n 1 "$e" > "/tmp/key.${e##*/}" 2>/dev/null &
+		pids="$pids $!"
+	done
+	# PID 1 inherits every daemon, so a bare wait would never return.
+	[ -n "$pids" ] && wait $pids
+	for f in /tmp/key.*; do
+		[ -s "$f" ] && return 0
+	done
+	return 1
+}
+
+mount_linux() {
+	u=$(grep -l '^PARTNAME=super$' /sys/class/block/*/uevent 2>/dev/null | head -n1)
+	[ -n "$u" ] || { log "no super partition"; return 1; }
+	sp=${u%/uevent}; sp=${sp##*/}
+	dm=$(/degas/lpmap /dev/$sp "$(cat /sys/class/block/$sp/dev)" linux 0 2>/dev/kmsg) || return 1
+	mkdir -p /newroot
+	mount -t ext4 -o rw,noatime /dev/$dm /newroot || { log "mount /dev/$dm failed"; return 1; }
+	[ -x /newroot/sbin/init ] || { log "no /sbin/init in linux"; umount /newroot; return 1; }
+	log "linux mounted from $sp via $dm"
+}
+
+if grep -q degas.rescue /proc/cmdline; then
+	log "rescue requested on cmdline"
+elif key_pressed; then
+	log "key pressed: rescue shell"
+elif mount_linux; then
+	log "switching to the linux rootfs, $(cat /proc/uptime)"
+	killall udhcpd telnetd 2>/dev/null
+	ip addr flush dev usb0 2>/dev/null
+	umount /sys/kernel/debug /sys/kernel/config /sys/fs/pstore /dev/pts /tmp 2>/dev/null
+	for m in /dev /proc /sys; do
+		mkdir -p /newroot$m && mount --move $m /newroot$m
+	done
+	exec switch_root /newroot /sbin/init
+fi
+
+# --- serial console on ACM, respawned ---------------------------------------
+(
+	while true; do
+		[ -c /dev/ttyGS0 ] && setsid sh -c 'exec sh </dev/ttyGS0 >/dev/ttyGS0 2>&1'
+		sleep 1
+	done
+) &
+
+log "ready, $(cat /proc/uptime)"
+
+# --- heartbeat ----------------------------------------------------------------
+# Stay up and keep logging; the log reaches Android through pstore
+# (console-ramoops-0). Leave with Vol-down + Power into fastboot: that path
+# keeps pstore. A software "reboot bootloader" makes LK wipe pstore (seen
+# 2026-12-02), so it is not done here; /degas/degas-reboot stays available
+# for manual use over the shell.
+hb() {
+	log "hb $1 up=$(cut -d' ' -f1 /proc/uptime) udc=[$(ls /sys/class/udc 2>/dev/null)] sd=[$(ls /sys/block 2>/dev/null | grep -c sd)] usb0=[$(cat /sys/class/net/usb0/operstate 2>/dev/null)] parts=$(grep -c . /proc/partitions)"
+}
+i=0
+while true; do
+	i=$((i + 1))
+	hb $i
+	if [ $i -le 12 ]; then sleep 5; else sleep 30; fi
+done

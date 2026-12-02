@@ -1,0 +1,16 @@
+# gen_init_cpio list for CONFIG_INITRAMFS_SOURCE. DEGAS_TOOLS is exported by
+# tools/env.sh; gen_init_cpio and make both expand it.
+dir /degas 0755 0 0
+dir /degas/bin 0755 0 0
+dir /dev 0755 0 0
+dir /proc 0755 0 0
+dir /sys 0755 0 0
+dir /tmp 1777 0 0
+dir /run 0755 0 0
+nod /dev/console 0600 0 0 c 5 1
+nod /dev/kmsg 0644 0 0 c 1 11
+file /degas/busybox ${DEGAS_TOOLS}/initramfs/busybox 0755 0 0
+file /degasinit ${DEGAS_TOOLS}/initramfs/degasinit 0755 0 0
+file /degas/degas-reboot ${DEGAS_TOOLS}/initramfs/degas-reboot 0755 0 0
+file /degas/lpmap ${DEGAS_TOOLS}/initramfs/lpmap 0755 0 0
+dir /newroot 0755 0 0
