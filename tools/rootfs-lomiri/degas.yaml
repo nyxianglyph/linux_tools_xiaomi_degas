@@ -1,0 +1,12 @@
+# /etc/deviceinfo/devices. The cutout is the one of the stock framework overlay:
+# 60 pixels around the middle, 138 high
+degas:
+  Names:
+    - Xiaomi 14T
+  PrettyName: Xiaomi 14T
+  DeviceType: phone
+  GridUnit: 26
+  PrimaryOrientation: Portrait
+  CollapsedPanelHeight: 138
+  DisplayCutoutsCollapsed: 580 0 60 138
+  DisplayCutoutsExpanded: 580 0 60 138

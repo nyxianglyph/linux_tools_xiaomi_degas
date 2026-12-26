@@ -134,6 +134,7 @@ sudo install -m 644 "$L/degas-lomiri.service" "$ST/etc/systemd/system/"
 sudo install -m 644 "$L/phosh-switch.conf" "$ST/etc/systemd/system/phosh.service.d/switch.conf"
 sudo install -m 644 "$L/lomiri-desktop-session" "$ST/etc/default/"
 sudo install -D -m 644 "$L/Shell.qml" "$ST/usr/local/share/degas-lomiri/Shell.qml"
+sudo install -m 644 "$L/degas.yaml" "$ST/etc/deviceinfo/devices/"
 sudo install -m 644 "$L/50-degas-shell.rules" "$ST/etc/polkit-1/rules.d/"
 sudo install -m 644 "$L"/*.desktop "$ST/usr/share/applications/"
 sudo install -D -m 644 "$R/tools/rootfs-power/degas-memory.conf" \

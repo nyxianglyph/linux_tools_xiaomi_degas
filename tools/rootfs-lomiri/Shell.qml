@@ -14,4 +14,24 @@ ShellApplication {
 		}
 	}
 	Component.onCompleted: units.gridUnit = internalGu
+
+	function find(item, name) {
+		if (item.objectName === name)
+			return item
+		for (let i = 0; i < item.children.length; i++) {
+			const found = find(item.children[i], name)
+			if (found)
+				return found
+		}
+		return null
+	}
+
+	// The round corner of the screen would cover the home button
+	onObjectAdded: (index, screen) => {
+		const launcher = find(screen.contentItem, "launcher")
+		if (launcher)
+			launcher.anchors.bottomMargin = 1.5 * internalGu
+		else
+			console.warn("Shell.qml: no launcher found")
+	}
 }
