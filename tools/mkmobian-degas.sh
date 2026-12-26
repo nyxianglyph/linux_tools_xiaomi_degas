@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Mobian (forky, Phosh) rootfs for the "linux" logical partition in degas'
-# super. Mesa comes from Debian experimental: forky's 26.2 does not know the
-# Mali-G615 (v11). The initramfs builds the USB gadget (ACM + NCM, fixed MACs).
+# Mobian (forky, Phosh) rootfs for the linux_scratch partition of degas. The
+# Mali-G615 (v11) needs Mesa 26.3 or newer. The initramfs builds the USB
+# gadget (ACM + NCM, fixed MACs).
 # usage: mkmobian-degas.sh [out.img]
 set -euo pipefail
 . "$(dirname "$(readlink -f "$0")")/env.sh"
@@ -9,31 +9,33 @@ need DEGAS_CLANG
 R=$DEGAS_ROOT
 ST=$R/out/mobian-stage
 IMG=${1:-$R/out/mobian-degas.img}
-KV=7.3.6-degas+
-SIZE_MB=3584		# super/linux is 0xE0000000 bytes
+KV=$(cat "$R/out/degas/include/config/kernel.release")
+SIZE_MB=86711		# linux_scratch is 88793056 KiB; the image file is sparse
 PUBKEY=$HOME/.ssh/id_ed25519.pub
-MKEY=$R/mobian/mobian.gpg
+MKEY=$R/out/mobian.gpg	# apt reads it as _apt, which may not enter the checkout
 DKEY=/usr/share/keyrings/debian-archive-keyring.gpg
 
 [ -d "$R/out/modstage/lib/modules/$KV" ] || { echo "run modules_install into out/modstage first"; exit 1; }
 
+install -m 644 "$R/mobian/mobian.gpg" "$MKEY"
+# an interrupted run leaves /proc, /sys and /dev mounted in the stage
+if findmnt -rn -o TARGET | grep -q "^$ST/"; then
+	echo "unmount what is left under $ST first"; exit 1
+fi
+sudo rm -rf --one-file-system "$ST"
 # no mesa-vulkan-drivers: panvk refuses Mali v11 and lavapipe is not used
-MESA="mesa-libgallium libegl-mesa0 libgbm1 libgl1-mesa-dri libglx-mesa0"
-
-sudo rm -rf "$ST"
 sudo mmdebstrap --mode=root --arch=arm64 --variant=minbase \
-	--include="mobian-phosh,mobian-phosh-phone,gnome-control-center,phosh-mobile-settings,nautilus,firefox-esr,openssh-server,sudo,locales,dnsmasq-base,network-manager,systemd-sysv,ca-certificates,nano,htop,kmod,zstd,iproute2,curl,python3" \
+	--include="mobian-phosh,mobian-phosh-phone,gnome-control-center,phosh-mobile-settings,nautilus,firefox-esr,openssh-server,sudo,locales,dnsmasq-base,network-manager,systemd-sysv,ca-certificates,nano,htop,kmod,zstd,iproute2,curl,python3,python3-dbus,python3-gi,alsa-utils,alsa-ucm-conf,geoclue-2.0,unzip" \
 	--dpkgopt='path-exclude=/usr/share/doc/*' --dpkgopt='path-include=/usr/share/doc/*/copyright' \
 	--dpkgopt='path-exclude=/usr/share/man/*' --dpkgopt='path-exclude=/usr/share/info/*' \
 	--dpkgopt='path-exclude=/usr/share/locale/*' --dpkgopt='path-include=/usr/share/locale/locale.alias' \
 	--dpkgopt='path-include=/usr/share/locale/tr/*' --dpkgopt='path-include=/usr/share/locale/en*' \
 	--dpkgopt='path-exclude=/usr/lib/locale/locale-archive' \
 	--setup-hook="mkdir -p \$1/usr/share/keyrings && cp $MKEY \$1/usr/share/keyrings/mobian.gpg" \
-	--customize-hook='printf "Package: *\nPin: release a=experimental\nPin-Priority: 1\n\nPackage: *\nPin: release a=unstable\nPin-Priority: 100\n" > "$1/etc/apt/preferences.d/degas"' \
+	--customize-hook='printf "Package: *\nPin: release a=unstable\nPin-Priority: 100\n" > "$1/etc/apt/preferences.d/degas"' \
 	--customize-hook="sed -i '/repo.mobian.org/d' \"\$1\"/etc/apt/sources.list" \
-	--customize-hook="chroot \"\$1\" apt-get update" \
-	--customize-hook="chroot \"\$1\" env DEBIAN_FRONTEND=noninteractive apt-get install -y \$(for p in $MESA; do echo \$p/experimental; done)" \
 	--customize-hook='chroot "$1" useradd -m -s /bin/bash -G sudo,video,render,input,audio,plugdev,netdev,dialout mobian' \
+	--customize-hook='cp -r "$1/etc/skel/." "$1/home/mobian/"; chown -R 1000:1000 "$1/home/mobian"' \
 	--customize-hook='echo mobian:1234 | chroot "$1" chpasswd' \
 	--customize-hook='echo degas > "$1/etc/hostname"' \
 	--customize-hook='chroot "$1" localedef -i en_US -f UTF-8 en_US.UTF-8' \
@@ -44,8 +46,7 @@ sudo mmdebstrap --mode=root --arch=arm64 --variant=minbase \
 	forky "$ST" \
 	"deb [signed-by=$DKEY] http://deb.debian.org/debian forky main contrib non-free non-free-firmware" \
 	"deb [signed-by=$MKEY] http://repo.mobian.org forky main non-free-firmware" \
-	"deb [signed-by=$DKEY] http://deb.debian.org/debian sid main" \
-	"deb [signed-by=$DKEY] http://deb.debian.org/debian experimental main"
+	"deb [signed-by=$DKEY] http://deb.debian.org/debian sid main"
 
 # kernel modules and firmware
 sudo mkdir -p "$ST/lib/modules"
@@ -54,6 +55,8 @@ sudo depmod -b "$ST" "$KV"
 sudo mkdir -p "$ST/lib/firmware/arm/mali/arch11.8"
 sudo cp -a "$R/ref/degas-vendor-fw/vendor/firmware/." "$ST/lib/firmware/"
 sudo cp -a "$R/ref/degas-vendor-fw/odm/firmware/." "$ST/lib/firmware/"
+# the AW88261 driver asks for the stock amplifier profile under its own name
+sudo cp "$ST/lib/firmware/aw882xx_acf.bin" "$ST/lib/firmware/aw88261_acf.bin"
 zstd -qdc /lib/firmware/arm/mali/arch11.8/mali_csffw.bin.zst |
 	sudo tee "$ST/lib/firmware/arm/mali/arch11.8/mali_csffw.bin" >/dev/null
 sudo chown -R 0:0 "$ST/lib/modules" "$ST/lib/firmware"
@@ -120,6 +123,13 @@ sudo ln -sf /usr/lib/systemd/system/phosh.service \
 	"$ST/etc/systemd/system/graphical.target.wants/phosh.service"
 sudo ln -sf /usr/lib/systemd/system/graphical.target "$ST/etc/systemd/system/default.target"
 
+# LK slows down every start until it hears that a boot completed
+sudo install -D -m 755 "$R/tools/rootfs-boot/degas-boot-ok" "$ST/usr/local/sbin/degas-boot-ok"
+sudo install -D -m 644 "$R/tools/rootfs-boot/degas-boot-ok.service" "$ST/etc/systemd/system/degas-boot-ok.service"
+sudo mkdir -p "$ST/etc/systemd/system/multi-user.target.wants"
+sudo ln -sf /etc/systemd/system/degas-boot-ok.service \
+	"$ST/etc/systemd/system/multi-user.target.wants/degas-boot-ok.service"
+
 # Wi-Fi: modules load in order from a service (udev must not autoload them);
 # the service copies the NVRAM blob out of nvdata on first boot
 sudo install -D -m 755 "$R/tools/rootfs-wifi/degas-wifi-load" "$ST/usr/local/sbin/degas-wifi-load"
@@ -129,14 +139,23 @@ sudo mkdir -p "$ST/etc/systemd/system/multi-user.target.wants"
 sudo ln -sf /etc/systemd/system/degas-wifi.service \
 	"$ST/etc/systemd/system/multi-user.target.wants/degas-wifi.service"
 
+# Bluetooth and GNSS share the CONNSYS core with Wi-Fi and load after it
+sudo install -D -m 755 "$R/tools/rootfs-wifi/degas-radio-load" "$ST/usr/local/sbin/degas-radio-load"
+sudo install -D -m 644 "$R/tools/rootfs-wifi/degas-radio.service" "$ST/etc/systemd/system/degas-radio.service"
+sudo ln -sf /etc/systemd/system/degas-radio.service \
+	"$ST/etc/systemd/system/multi-user.target.wants/degas-radio.service"
+
 # Modem: read-only NV views, the CCCI owner (modem boot + NV file service)
 # and the ModemManager fork with the MediaTek MIPC plugin (build-mm-mtk.sh),
 # which replaces the distribution binary through a drop-in
 M=$R/tools/rootfs-modem
-[ -e "$R/out/mm-mtk.tar" ] || { echo "run tools/build-mm-mtk.sh first"; exit 1; }
+# built on top of the stage; delete the tar to rebuild it
+[ -e "$R/out/mm-mtk.tar" ] || "$R/tools/build-mm-mtk.sh"
 sudo tar -C "$ST" -xf "$R/out/mm-mtk.tar"
 sudo install -D -m 644 "$ST/opt/mm-mtk/lib/udev/rules.d/77-mm-mtk-soc.rules" \
 	"$ST/etc/udev/rules.d/77-mm-mtk-soc.rules"
+# maps the stock logical partitions of super for the modem and GNSS services
+sudo install -D -m 755 "$R/tools/initramfs/lpmap" "$ST/usr/local/sbin/lpmap"
 for f in degas-modem-mounts degas-modem-props degas-modem-prepare degas-modem-ready; do
 	sudo install -D -m 755 "$M/$f" "$ST/usr/local/sbin/$f"
 done
@@ -151,6 +170,33 @@ for u in degas-modem-prepare mtk-ccci-owner degas-modem-ready; do
 	sudo ln -sf "/etc/systemd/system/$u.service" \
 		"$ST/etc/systemd/system/multi-user.target.wants/$u.service"
 done
+
+# GNSS: the stock mnld from slot A, started by GeoClue through a socket
+G=$R/tools/rootfs-gnss
+mkdir -p "$R/out/gnss"
+$CLANG --target=aarch64-linux-android35 -O2 -fPIC -ffreestanding -shared -nostdlib -fuse-ld=lld \
+	-Wl,--allow-shlib-undefined,--hash-style=both,-z,max-page-size=16384 \
+	-o "$R/out/gnss/gnss-properties.so" "$G/gnss-properties.c"
+sudo install -D -m 755 "$G/degas-gnss" "$ST/usr/local/sbin/degas-gnss"
+sudo install -D -m 644 "$G/nmea.py" "$ST/usr/local/libexec/degas-gnss/nmea.py"
+sudo install -m 644 "$R/out/gnss/gnss-properties.so" "$ST/usr/local/libexec/degas-gnss/"
+sudo install -m 644 "$G/degas-gnss.socket" "$G/degas-gnss@.service" "$ST/etc/systemd/system/"
+sudo install -D -m 644 "$G/90-degas-gnss.conf" "$ST/etc/geoclue/conf.d/90-degas-gnss.conf"
+sudo mkdir -p "$ST/etc/systemd/system/sockets.target.wants"
+sudo ln -sf /etc/systemd/system/degas-gnss.socket \
+	"$ST/etc/systemd/system/sockets.target.wants/degas-gnss.socket"
+
+# Speaker and microphone profile of the sound card
+sudo install -d -m 755 "$ST/usr/share/alsa/ucm2/conf.d/Xiaomi_14T"
+sudo install -m 644 "$R"/tools/rootfs-audio/ucm/*.conf "$ST/usr/share/alsa/ucm2/conf.d/Xiaomi_14T/"
+
+# Call audio: connects the modem speech path of the AFE while a call is up
+sudo install -d -m 755 "$ST/usr/libexec/degas-call-audio"
+sudo install -m 644 "$R"/tools/rootfs-audio/call-audio/*.py "$ST/usr/libexec/degas-call-audio/"
+sudo install -m 644 "$R/tools/rootfs-audio/call-audio/degas-call-audio.service" \
+	"$ST/etc/systemd/system/degas-call-audio.service"
+sudo ln -sf /etc/systemd/system/degas-call-audio.service \
+	"$ST/etc/systemd/system/multi-user.target.wants/degas-call-audio.service"
 
 # gnome-session ignores SIGTERM at shutdown; do not wait the default 90 s
 sudo mkdir -p "$ST/etc/systemd/system.conf.d" "$ST/etc/systemd/user.conf.d"
