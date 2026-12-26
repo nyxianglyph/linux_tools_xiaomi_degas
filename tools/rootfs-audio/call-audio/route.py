@@ -16,7 +16,7 @@ MIC = {
     "MISO1_MUX": "UL1_CH1",
     "ADC_L_Mux": "Left Preamplifier",
     "PGA_L_Mux": "AIN0",
-    "PGA1 Volume": "2",
+    "PGA1 Volume": "4",  # 24 dB, the far end hears too little below
 }
 UPLINK = ("PCM_1_PB_CH1 ADDA_UL_CH1", "PCM_1_PB_CH2 ADDA_UL_CH1")
 DOWNLINK = ("I2SOUT0_CH1 PCM_1_CAP_CH1", "I2SOUT0_CH2 PCM_1_CAP_CH1")
