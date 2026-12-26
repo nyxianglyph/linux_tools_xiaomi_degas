@@ -89,7 +89,8 @@ else
 fi
 
 # --- boot selector -----------------------------------------------------------
-# Default: the distro rootfs in the "linux" logical partition of super.
+# Default: the distro rootfs on the linux_scratch partition, then the one in
+# the "linux" logical partition of super.
 # Any key (power / volume) within 3 s, or degas.rescue on the cmdline, keeps
 # this rescue shell; so does any failure on the way.
 key_pressed() {
@@ -108,15 +109,25 @@ key_pressed() {
 	return 1
 }
 
-mount_linux() {
-	u=$(grep -l '^PARTNAME=super$' /sys/class/block/*/uevent 2>/dev/null | head -n1)
-	[ -n "$u" ] || { log "no super partition"; return 1; }
-	sp=${u%/uevent}; sp=${sp##*/}
-	dm=$(/degas/lpmap /dev/$sp "$(cat /sys/class/block/$sp/dev)" linux 0 2>/dev/kmsg) || return 1
+# Kernel name of the GPT partition $1
+part_dev() {
+	u=$(grep -l "^PARTNAME=$1\$" /sys/class/block/*/uevent 2>/dev/null | head -n1)
+	[ -n "$u" ] || { log "no $1 partition"; return 1; }
+	u=${u%/uevent}; echo "${u##*/}"
+}
+
+mount_root() {
 	mkdir -p /newroot
-	mount -t ext4 -o rw,noatime /dev/$dm /newroot || { log "mount /dev/$dm failed"; return 1; }
-	[ -x /newroot/sbin/init ] || { log "no /sbin/init in linux"; umount /newroot; return 1; }
-	log "linux mounted from $sp via $dm"
+	mount -t ext4 -o rw,noatime /dev/$1 /newroot || { log "mount /dev/$1 failed"; return 1; }
+	[ -x /newroot/sbin/init ] || { log "no /sbin/init on $1"; umount /newroot; return 1; }
+	log "root mounted from $1"
+}
+
+mount_linux() {
+	p=$(part_dev linux_scratch) && mount_root "$p" && return 0
+	sp=$(part_dev super) || return 1
+	dm=$(/degas/lpmap /dev/$sp "$(cat /sys/class/block/$sp/dev)" linux 0 2>/dev/kmsg) || return 1
+	mount_root "$dm"
 }
 
 if grep -q degas.rescue /proc/cmdline; then
