@@ -1,0 +1,25 @@
+#!/bin/sh
+# Load the Bluetooth and GNSS drivers after degas-wifi-load has brought the
+# CONNSYS up. Same guard as there: a module whose load took the phone down is
+# skipped on the next boot instead of looping.
+BTADDR=/lib/firmware/mediatek/mt6897/BT_Addr
+
+# Factory address: read-only copy out of nvdata, never mounted
+if [ ! -s "$BTADDR" ]; then
+	mkdir -p "$(dirname "$BTADDR")"
+	debugfs -c -R "dump /APCFG/APRDEB/BT_Addr $BTADDR" /dev/disk/by-partlabel/nvdata >/dev/null 2>&1
+	[ -s "$BTADDR" ] || echo "degas-radio: no BT_Addr in nvdata"
+fi
+
+rc=0
+for m in bt_drv_6897 gps_drv_dl_v051; do
+	stamp=/var/lib/degas-$m.loading
+	if [ -e "$stamp" ]; then
+		echo "degas-radio: the previous load of $m did not finish, skipping (remove $stamp to retry)"
+		continue
+	fi
+	touch "$stamp"; sync
+	modprobe "$m" || { echo "degas-radio: modprobe $m failed"; rc=1; }
+	rm -f "$stamp"; sync
+done
+exit $rc

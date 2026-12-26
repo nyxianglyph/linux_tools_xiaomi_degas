@@ -1,0 +1,14 @@
+[Unit]
+Description=degas Bluetooth and GNSS module load
+After=degas-wifi.service
+Requires=degas-wifi.service
+Before=bluetooth.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/degas-radio-load
+TimeoutStartSec=90
+
+[Install]
+WantedBy=multi-user.target
