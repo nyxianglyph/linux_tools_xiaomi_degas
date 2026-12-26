@@ -23,6 +23,8 @@ UPLINK = ("PCM_1_PB_CH1 ADDA_UL_CH1", "PCM_1_PB_CH2 ADDA_UL_CH1")
 # itself, so it only takes part in hands-free calls.
 EARPIECE = "I2SOUT0_CH1 PCM_1_CAP_CH1"
 LOWER_SPEAKER = "I2SOUT0_CH2 PCM_1_CAP_CH1"
+# The stock system uses this amplifier profile for the speaker at the ear.
+PROFILE = "Left Profile Set"
 VOLUMES = ("Left PCM Playback Volume", "Right PCM Playback Volume")
 # The modem bypasses software volume. aw88261.c uses -90 dB + 0.25 dB/step.
 MAX_VOLUME = 264  # -24 dB
@@ -95,11 +97,6 @@ def route():
         _prepare(stack, 0, 2)
         _prepare(stack, 1, 1)
 
-        # A profile change can reset the amplifier gain during power-up.
-        for name in VOLUMES:
-            if int(_control(name)) > MAX_VOLUME:
-                _control(name, str(MAX_VOLUME))
-
         def mute(enabled):
             if info.closed:
                 raise RuntimeError("speech route already closed")
@@ -108,6 +105,8 @@ def route():
 
         def hands_free(enabled):
             _control(LOWER_SPEAKER, "on" if enabled else "off")
+            _control(PROFILE, "Music" if enabled else "Receiver")
 
+        stack.callback(_control, PROFILE, _control(PROFILE))
         hands_free(False)
         yield mute, hands_free
