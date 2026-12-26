@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Lomiri
+Comment=Switch to the shell of Ubuntu Touch
+Exec=systemctl start --no-block degas-lomiri.service
+Icon=preferences-desktop-display
+Categories=System;
+NotShowIn=Lomiri;
+X-Purism-FormFactor=Workstation;Mobile;

@@ -1,0 +1,10 @@
+# Sourced by lomiri-session. The grid unit alone sizes Lomiri and its programs
+DEFAULT_GRID_UNIT_PX=26
+DEFAULT_NATIVE_ORIENTATION=Portrait
+
+# qtmir also makes a display scale out of it, but sends window sizes in pixels.
+# Programs then draw 1220 units wide at scale 4: tiny, and 200 MB for each
+# buffer. The panel has no EDID, which gives the saved settings this name
+mkdir -p ~/.cache/lomiri
+echo '{ "scale": 1 }' > ~/.cache/lomiri/00.edid
+LOMIRI_BINARY="lomiri --qmlfile=/usr/local/share/degas-lomiri/Shell.qml"

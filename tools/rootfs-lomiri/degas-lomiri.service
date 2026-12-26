@@ -1,0 +1,34 @@
+[Unit]
+Description=Lomiri, the shell of Ubuntu Touch
+# No conflict with getty@tty1: phosh starts it when it has to be killed, which
+# would cancel this unit
+Conflicts=phosh.service
+After=phosh.service systemd-user-sessions.service dbus.socket
+Wants=dbus.socket
+# Phosh takes over however this one ends
+OnFailure=phosh.service
+OnSuccess=phosh.service
+
+[Service]
+Environment=LANG=C.UTF-8
+Environment=XDG_CURRENT_DESKTOP=Lomiri
+Environment=XDG_SESSION_DESKTOP=lomiri
+Environment=XDG_SESSION_TYPE=wayland
+# What is left of the other shell in the user manager breaks this one
+ExecStartPre=+systemctl stop user@1000.service
+# gvfs first: dm-lomiri-session reloads the user manager while others ask for
+# it, and then everything can wait 25 s for the timeout of D-Bus
+ExecStart=capsh --noamb -- -c "systemctl --user start gvfs-daemon.service; exec /usr/bin/dm-lomiri-session"
+ExecStartPost=+chvt 7
+User=1000
+PAMName=login
+WorkingDirectory=~
+TTYPath=/dev/tty7
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty7
+UtmpMode=user
