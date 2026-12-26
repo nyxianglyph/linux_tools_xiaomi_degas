@@ -10,7 +10,9 @@ typedef unsigned int EGLBoolean;
 typedef EGLBoolean (*choose_fn)(void *, const EGLint *, void **, EGLint, EGLint *);
 typedef void *(*dlsym_fn)(void *, const char *);
 
+extern void *dlopen(const char *, int);
 extern void *dlvsym(void *, const char *, const char *);
+#define RTLD_LAZY 1
 #define RTLD_NEXT ((void *)-1L)
 #define EGL_NONE 0x3038
 #define EGL_RENDERABLE_TYPE 0x3040
@@ -86,7 +88,11 @@ EGLBoolean eglChooseConfig(void *dpy, const EGLint *attr, void **cfg,
 {
 	if (!real_choose) {
 		dlsym_fn d = get_dlsym();
-		real_choose = (choose_fn)(d ? d(RTLD_NEXT, "eglChooseConfig") : 0);
+		real_choose = (choose_fn)d(RTLD_NEXT, "eglChooseConfig");
+		/* not in the global scope when a plugin brought libEGL, as in Qt 5 */
+		if (!real_choose)
+			real_choose = (choose_fn)d(dlopen("libEGL.so.1", RTLD_LAZY),
+						   "eglChooseConfig");
 	}
 	return shim_choose(dpy, attr, cfg, size, num);
 }
