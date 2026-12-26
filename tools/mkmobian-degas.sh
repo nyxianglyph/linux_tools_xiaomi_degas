@@ -122,6 +122,10 @@ printf '[Service]\nEnvironment=LD_PRELOAD=/usr/local/lib/libdegas-eglshim.so\nEn
 
 sudo install -D -m 644 "$R/tools/rootfs-power/degas-memory.conf" \
 	"$ST/etc/systemd/system/user-1000.slice.d/degas-memory.conf"
+for u in mobi.phosh.Shell mobi.phosh.OSK; do
+	sudo install -D -m 644 "$R/tools/rootfs-power/degas-speed.conf" \
+		"$ST/etc/systemd/user/$u.service.d/degas-speed.conf"
+done
 
 # Mobian's image builder enables the session; mmdebstrap does not
 sudo mkdir -p "$ST/etc/systemd/system/graphical.target.wants"
