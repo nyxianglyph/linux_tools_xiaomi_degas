@@ -135,6 +135,8 @@ sudo ln -sf /etc/systemd/system/degas-boot-ok.service \
 sudo install -D -m 755 "$R/tools/rootfs-wifi/degas-wifi-load" "$ST/usr/local/sbin/degas-wifi-load"
 sudo install -D -m 644 "$R/tools/rootfs-wifi/degas-wifi.service" "$ST/etc/systemd/system/degas-wifi.service"
 sudo install -D -m 644 "$R/tools/rootfs-wifi/degas-wifi.conf" "$ST/etc/modprobe.d/degas-wifi.conf"
+sudo install -D -m 644 "$R/tools/rootfs-wifi/90-degas-wifi.conf" \
+	"$ST/etc/NetworkManager/conf.d/90-degas-wifi.conf"
 sudo mkdir -p "$ST/etc/systemd/system/multi-user.target.wants"
 sudo ln -sf /etc/systemd/system/degas-wifi.service \
 	"$ST/etc/systemd/system/multi-user.target.wants/degas-wifi.service"
