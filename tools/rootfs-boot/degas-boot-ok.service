@@ -1,0 +1,11 @@
+[Unit]
+Description=Report the completed boot to LK
+ConditionPathExists=/dev/disk/by-partlabel/blackbox
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/degas-boot-ok
+
+[Install]
+WantedBy=multi-user.target

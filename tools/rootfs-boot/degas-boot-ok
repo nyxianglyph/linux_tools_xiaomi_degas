@@ -1,0 +1,19 @@
+#!/bin/sh
+# Report a completed boot to LK. LK counts boots in the header of its blackbox
+# log partition and Android clears the count. After seven boots without that,
+# LK compresses all 128 MB of expdb on every start, which takes a minute
+# (measured 2026-12-26: 72 s instead of 10 s).
+set -eu
+DEV=/dev/disk/by-partlabel/blackbox
+HDR=$((0xA01000))
+COUNT=$((HDR + 0x24))
+
+field() { dd if="$DEV" bs=1 skip="$1" count="$2" status=none | od -An "$3" | tr -d ' \n'; }
+
+if [ "$(field $HDR 8 -tx1)" != c88cccc88cccc88c ]; then
+	echo "degas-boot-ok: unknown blackbox header, leaving it alone"
+	exit 0
+fi
+n=$(field $COUNT 4 -tu4)
+[ "$n" = 0 ] || dd if=/dev/zero of="$DEV" bs=1 seek=$COUNT count=4 conv=notrunc,fsync status=none
+echo "degas-boot-ok: boot count was $n"
