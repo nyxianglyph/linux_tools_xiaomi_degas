@@ -8,7 +8,7 @@ R=$(cd "$(dirname "$0")/.." && pwd)
 SRC=$R/nura/work/chroot_rootfs_qemu-aarch64
 ST=$R/out/nura-stage
 IMG=${1:-$R/out/nura-degas.img}
-KV=7.3.6-degas+
+KV=$(cat "$R/out/degas/include/config/kernel.release")
 SIZE_MB=3584		# super/linux is 0xE0000000 bytes
 PUBKEY=$HOME/.ssh/id_ed25519.pub
 

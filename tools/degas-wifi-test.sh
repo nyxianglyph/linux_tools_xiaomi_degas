@@ -7,7 +7,7 @@ set -u
 need DEGAS_SERIAL DEGAS_CLANG
 R=$DEGAS_ROOT
 C=$DEGAS_CLANG
-KV=7.3.6-degas+
+KV=$(cat "$R/out/degas/include/config/kernel.release")
 S=(ssh -oStrictHostKeyChecking=no -oUserKnownHostsFile=/dev/null -oBatchMode=yes -oConnectTimeout=5 root@172.16.42.1)
 LOG=$R/out/conn-dmesg.log
 
