@@ -1,5 +1,6 @@
-# /etc/deviceinfo/devices. The cutout is the one of the stock framework overlay:
-# 60 pixels around the middle, 138 high
+# /etc/deviceinfo/devices. The second cutout is the camera hole, 60 pixels wide
+# in the stock framework overlay. The first one keeps the clock out of the round
+# corner; the indicators are placed from the right, so the order matters
 degas:
   Names:
     - Xiaomi 14T
@@ -7,6 +8,6 @@ degas:
   DeviceType: phone
   GridUnit: 26
   PrimaryOrientation: Portrait
-  CollapsedPanelHeight: 138
-  DisplayCutoutsCollapsed: 580 0 60 138
-  DisplayCutoutsExpanded: 580 0 60 138
+  CollapsedPanelHeight: 104
+  DisplayCutoutsCollapsed: 1180 0 40 104,580 0 60 104
+  DisplayCutoutsExpanded: 1180 0 40 104,580 0 60 104

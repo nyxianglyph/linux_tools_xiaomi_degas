@@ -26,12 +26,19 @@ ShellApplication {
 		return null
 	}
 
-	// The round corner of the screen would cover the home button
+	// The first 16 pixels at the left are not visible: center the icons of the
+	// launcher in the rest of it, and keep the logo out of the round corner.
+	// The launcher is turned by 180 degrees, so this moves them right and up
 	onObjectAdded: (index, screen) => {
-		const launcher = find(screen.contentItem, "launcher")
-		if (launcher)
-			launcher.anchors.bottomMargin = 1.5 * internalGu
-		else
-			console.warn("Shell.qml: no launcher found")
+		const logo = find(screen.contentItem, "dashItem")
+		const icons = find(screen.contentItem, "launcherListView")
+		if (!logo || !icons) {
+			console.warn("Shell.qml: the launcher has changed")
+			return
+		}
+		logo.anchors.horizontalCenterOffset = -8
+		logo.anchors.verticalCenterOffset = 6
+		icons.anchors.leftMargin = -8
+		icons.anchors.rightMargin = 8
 	}
 }
