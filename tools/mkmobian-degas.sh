@@ -14,21 +14,10 @@ SIZE_MB=86711		# linux_scratch is 88793056 KiB; the image file is sparse
 PUBKEY=$HOME/.ssh/id_ed25519.pub
 MKEY=$R/out/mobian.gpg	# apt reads it as _apt, which may not enter the checkout
 DKEY=/usr/share/keyrings/debian-archive-keyring.gpg
-# Lomiri next to Phosh. The Mir platforms have to match libmirserver, forky has
-# 2.28; without a language package the keyboard crashes and takes Lomiri along
-LOMIRI=lomiri,lomiri-desktop-session,lomiri-system-settings
-LOMIRI+=,lomiri-system-settings-cellular,lomiri-system-settings-phone
-LOMIRI+=,mir-platform-graphics-gbm-kms23,mir-platform-input-evdev10,mir-platform-rendering-egl-generic23
-LOMIRI+=,lomiri-keyboard-english,lomiri-keyboard-turkish,lomiri-keyboard-emoji
-LOMIRI+=,maliit-inputcontext-qt5,maliit-inputcontext-gtk3
-LOMIRI+=,morph-browser,lomiri-dialer-app,lomiri-messaging-app,lomiri-filemanager-app,lomiri-terminal-app
-LOMIRI+=,lomiri-calculator-app,lomiri-clock-app,lomiri-gallery-app,lomiri-camera-app,lomiri-docviewer-app,lomiri-music-app
 
 [ -d "$R/out/modstage/lib/modules/$KV" ] || { echo "run modules_install into out/modstage first"; exit 1; }
 
 install -m 644 "$R/mobian/mobian.gpg" "$MKEY"
-# telepathy-ofono needs this first: the real ofono would replace ModemManager
-"$R/tools/rootfs-lomiri/ofono-bridge/build-deb.sh" "$R/out/degas-ofono-bridge.deb"
 # an interrupted run leaves /proc, /sys and /dev mounted in the stage
 if findmnt -rn -o TARGET | grep -q "^$ST/"; then
 	echo "unmount what is left under $ST first"; exit 1
@@ -36,7 +25,7 @@ fi
 sudo rm -rf --one-file-system "$ST"
 # no mesa-vulkan-drivers: panvk refuses Mali v11 and lavapipe is not used
 sudo mmdebstrap --mode=root --arch=arm64 --variant=minbase \
-	--include="mobian-phosh,mobian-phosh-phone,gnome-control-center,phosh-mobile-settings,nautilus,firefox-esr,openssh-server,sudo,locales,dnsmasq-base,network-manager,systemd-sysv,ca-certificates,nano,htop,kmod,zstd,iproute2,curl,python3,python3-dbus,python3-gi,alsa-utils,alsa-ucm-conf,geoclue-2.0,unzip,$LOMIRI" \
+	--include="mobian-phosh,mobian-phosh-phone,gnome-control-center,phosh-mobile-settings,nautilus,firefox-esr,openssh-server,sudo,locales,dnsmasq-base,network-manager,systemd-sysv,ca-certificates,nano,htop,kmod,zstd,iproute2,curl,python3,python3-dbus,python3-gi,alsa-utils,alsa-ucm-conf,geoclue-2.0,unzip" \
 	--dpkgopt='path-exclude=/usr/share/doc/*' --dpkgopt='path-include=/usr/share/doc/*/copyright' \
 	--dpkgopt='path-exclude=/usr/share/man/*' --dpkgopt='path-exclude=/usr/share/info/*' \
 	--dpkgopt='path-exclude=/usr/share/locale/*' --dpkgopt='path-include=/usr/share/locale/locale.alias' \
@@ -53,9 +42,6 @@ sudo mmdebstrap --mode=root --arch=arm64 --variant=minbase \
 	--customize-hook='chroot "$1" localedef -i tr_TR -f UTF-8 tr_TR.UTF-8' \
 	--customize-hook='ln -sf /usr/share/zoneinfo/Europe/Istanbul "$1/etc/localtime"; echo Europe/Istanbul > "$1/etc/timezone"' \
 	--customize-hook='echo LANG=en_US.UTF-8 > "$1/etc/default/locale"' \
-	--customize-hook="copy-in $R/out/degas-ofono-bridge.deb /var/tmp" \
-	--customize-hook='chroot "$1" apt-get install -y --no-remove /var/tmp/degas-ofono-bridge.deb telepathy-ofono' \
-	--customize-hook='rm "$1/var/tmp/degas-ofono-bridge.deb"' \
 	--customize-hook='chroot "$1" apt-get clean' \
 	forky "$ST" \
 	"deb [signed-by=$DKEY] http://deb.debian.org/debian forky main contrib non-free non-free-firmware" \
@@ -134,17 +120,6 @@ printf 'GSK_RENDERER=gl\nLD_PRELOAD=/usr/local/lib/libdegas-eglshim.so\n' |
 printf '[Service]\nEnvironment=LD_PRELOAD=/usr/local/lib/libdegas-eglshim.so\nEnvironment=GSK_RENDERER=gl\n' |
 	sudo tee "$ST/etc/systemd/system/phosh.service.d/degas.conf" >/dev/null
 
-# Icons in both shells switch to the other one; Phosh starts at boot
-L=$R/tools/rootfs-lomiri
-sudo install -m 644 "$L/degas-lomiri.service" "$ST/etc/systemd/system/"
-sudo install -m 644 "$L/phosh-switch.conf" "$ST/etc/systemd/system/phosh.service.d/switch.conf"
-sudo install -m 644 "$L/lomiri-desktop-session" "$ST/etc/default/"
-sudo install -D -m 644 "$L/Shell.qml" "$ST/usr/local/share/degas-lomiri/Shell.qml"
-sudo install -m 644 "$L/degas.yaml" "$ST/etc/deviceinfo/devices/"
-# the browser sizes pages with the display scale, which stays at 1
-sudo install -D -m 644 "$L/morph-browser.conf" "$ST/etc/xdg/morph-browser/morph-browser.conf"
-sudo install -m 644 "$L/50-degas-shell.rules" "$ST/etc/polkit-1/rules.d/"
-sudo install -m 644 "$L"/*.desktop "$ST/usr/share/applications/"
 sudo install -D -m 644 "$R/tools/rootfs-power/degas-memory.conf" \
 	"$ST/etc/systemd/system/user-1000.slice.d/degas-memory.conf"
 

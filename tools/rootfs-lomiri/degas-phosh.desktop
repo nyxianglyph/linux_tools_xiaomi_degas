@@ -1,9 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Phosh
-Comment=Switch to Phosh
-Exec=systemctl start --no-block phosh.service
-Icon=preferences-desktop-display
-Categories=System;
-OnlyShowIn=Lomiri;
-X-Lomiri-Touch=true
