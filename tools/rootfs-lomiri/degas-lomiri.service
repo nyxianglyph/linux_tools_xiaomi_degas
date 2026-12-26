@@ -4,7 +4,7 @@ Description=Lomiri, the shell of Ubuntu Touch
 # would cancel this unit
 Conflicts=phosh.service
 After=phosh.service systemd-user-sessions.service dbus.socket
-Wants=dbus.socket
+Wants=dbus.socket degas-ofono-bridge.service
 # Phosh takes over however this one ends
 OnFailure=phosh.service
 OnSuccess=phosh.service
