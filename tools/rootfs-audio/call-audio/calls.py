@@ -19,6 +19,7 @@ CALL = MM + '.Call'
 CALL_AUDIO = 'org.mobian_project.CallAudio'
 CALL_AUDIO_PATH = '/org/mobian_project/CallAudio'
 MIC_OFF = 0
+SPEAKER_ON = 1
 PROPS = 'org.freedesktop.DBus.Properties'
 # ModemManager-enums.h. Outgoing ringback needs only the downlink.
 RINGING_OUT, ACTIVE = 2, 4
@@ -55,6 +56,7 @@ class Audio:
         self.stack = ExitStack()
         self.mute = None
         self.muted = None
+        self.loud = False
 
     def close(self):
         if self.mute is not None:
@@ -62,17 +64,23 @@ class Audio:
             self.stack.close()
             logging.info('speech closed')
 
-    def sync(self, state, muted):
+    def sync(self, state, muted, loud):
         if state not in (RINGING_OUT, ACTIVE):
             self.close()
             return
         muted = state != ACTIVE or muted
         if self.mute is None:
-            self.mute = self.stack.enter_context(conversation(self.fd, muted))
+            self.mute, self.hands_free = self.stack.enter_context(
+                conversation(self.fd, muted))
+            self.loud = False
             logging.info('speech connected')
         elif self.muted != muted:
             self.mute(muted)
         self.muted = muted
+        if self.loud != loud:
+            self.hands_free(loud)
+            self.loud = loud
+            logging.info('hands-free %s', 'on' if loud else 'off')
 
 
 def main():
@@ -94,7 +102,7 @@ def main():
     session = None
     timer = None
 
-    def dialer_muted():
+    def dialer_state():
         nonlocal session
         if session is None or not session.get_is_connected():
             session = dbus.SessionBus()
@@ -102,20 +110,21 @@ def main():
             session.add_signal_receiver(refresh, 'PropertiesChanged', PROPS,
                                         CALL_AUDIO, CALL_AUDIO_PATH)
         daemon = session.get_object(CALL_AUDIO, CALL_AUDIO_PATH, introspect=False)
-        return int(daemon.Get(CALL_AUDIO, 'MicState', dbus_interface=PROPS,
-                              timeout=1)) == MIC_OFF
+        mic, speaker = (int(daemon.Get(CALL_AUDIO, name, dbus_interface=PROPS, timeout=1))
+                        for name in ('MicState', 'SpeakerState'))
+        return mic == MIC_OFF, speaker == SPEAKER_ON
 
     def refresh(*args):
         nonlocal timer
         try:
             state = call_state(bus) if bus.name_has_owner(MM) else None
-            muted = True
+            muted, loud = True, False
             if state == ACTIVE:
                 try:
-                    muted = dialer_muted()
+                    muted, loud = dialer_state()
                 except dbus.DBusException:
                     logging.warning('callaudiod unavailable, keeping microphone muted')
-            audio.sync(state, muted)
+            audio.sync(state, muted, loud)
             if audio.mute is not None and timer is None:
                 timer = GLib.timeout_add_seconds(2, check_active)
         except Exception:

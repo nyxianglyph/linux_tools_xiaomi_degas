@@ -81,7 +81,7 @@ def startup(fd):
 def conversation(fd, muted):
     """Stop speech even when MD1 received SpeechOn but its ACK was lost."""
     from route import route
-    with route() as gate:
+    with route() as (gate, hands_free):
         def update(disabled):
             # Disconnect both channels before muting and only reconnect
             # after an explicit unmute acknowledgement.
@@ -97,6 +97,6 @@ def conversation(fd, muted):
             exchange(fd, speech_on(True))
             exchange(fd, mailbox(DL_MUTE, 0))
             update(muted)
-            yield update
+            yield update, hands_free
         finally:
             exchange(fd, mailbox(OFF))

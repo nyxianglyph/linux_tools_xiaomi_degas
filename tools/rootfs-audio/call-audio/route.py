@@ -19,7 +19,10 @@ MIC = {
     "PGA1 Volume": "4",  # 24 dB, the far end hears too little below
 }
 UPLINK = ("PCM_1_PB_CH1 ADDA_UL_CH1", "PCM_1_PB_CH2 ADDA_UL_CH1")
-DOWNLINK = ("I2SOUT0_CH1 PCM_1_CAP_CH1", "I2SOUT0_CH2 PCM_1_CAP_CH1")
+# The lower speaker sits next to the microphone and the far end would hear
+# itself, so it only takes part in hands-free calls.
+EARPIECE = "I2SOUT0_CH1 PCM_1_CAP_CH1"
+LOWER_SPEAKER = "I2SOUT0_CH2 PCM_1_CAP_CH1"
 VOLUMES = ("Left PCM Playback Volume", "Right PCM Playback Volume")
 # The modem bypasses software volume. aw88261.c uses -90 dB + 0.25 dB/step.
 MAX_VOLUME = 264  # -24 dB
@@ -70,7 +73,7 @@ def _prepare(stack, stream, channels):
 
 @contextmanager
 def route():
-    """Yield a callable mute(bool). Exit after the modem has stopped speech."""
+    """Yield mute(bool) and hands_free(bool). Exit after the modem has stopped speech."""
     with ExitStack() as stack:
         info = stack.enter_context(Path("/proc/asound/X14T/pcm4p/info").open())
         fcntl.flock(info, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -86,7 +89,7 @@ def route():
 
         # ASoC resolves the backends on open. On teardown close the streams
         # first, disconnect the modem, then restore the shared codec controls.
-        for name in (*DOWNLINK, *UPLINK):
+        for name in (EARPIECE, LOWER_SPEAKER, *UPLINK):
             stack.callback(_control, name, "off")
             _control(name, "on")
         _prepare(stack, 0, 2)
@@ -103,4 +106,8 @@ def route():
             for name in UPLINK:
                 _control(name, "off" if enabled else "on")
 
-        yield mute
+        def hands_free(enabled):
+            _control(LOWER_SPEAKER, "on" if enabled else "off")
+
+        hands_free(False)
+        yield mute, hands_free
