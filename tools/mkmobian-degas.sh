@@ -68,6 +68,12 @@ sudo mkdir -p "$ST/etc/phosh"
 printf '\n[output:DSI-1]\nscale = 3.25\n' | sudo tee -a "$ST/etc/phosh/phoc.ini" >/dev/null
 sudo install -d -o 1000 -g 1000 "$ST/home/mobian/.config" "$ST/home/mobian/.config/gtk-3.0"
 sudo install -o 1000 -g 1000 -m 644 "$R/tools/rootfs-phosh/gtk.css" "$ST/home/mobian/.config/gtk-3.0/"
+# one clear pulse for a key press; the default is made for weaker effects and is
+# only felt when the finger leaves the key
+sudo install -m 644 "$R/tools/rootfs-phosh/feedbackd.json" "$ST/usr/share/feedbackd/themes/xiaomi,degas.json"
+# no bubble over the pressed key, it lags behind fast typing
+sudo install -m 644 "$R/tools/rootfs-phosh/90_degas.gschema.override" "$ST/usr/share/glib-2.0/schemas/"
+sudo chroot "$ST" /usr/lib/aarch64-linux-gnu/glib-2.0/glib-compile-schemas /usr/share/glib-2.0/schemas
 
 # usb0 (NCM from the initramfs): 172.16.42.1, NetworkManager hands out leases
 sudo tee "$ST/etc/NetworkManager/system-connections/usb0.nmconnection" >/dev/null <<'EOF'
