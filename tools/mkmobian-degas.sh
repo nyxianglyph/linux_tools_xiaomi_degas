@@ -61,10 +61,13 @@ zstd -qdc /lib/firmware/arm/mali/arch11.8/mali_csffw.bin.zst |
 	sudo tee "$ST/lib/firmware/arm/mali/arch11.8/mali_csffw.bin" >/dev/null
 sudo chown -R 0:0 "$ST/lib/modules" "$ST/lib/firmware"
 
-# Phosh scale for the 1220x2712 panel
+# Phosh scale for the 1220x2712 panel. The keyboard and many applications are
+# at least 360 wide, which rules out 3.5
 sudo mkdir -p "$ST/etc/phosh"
 [ -f "$ST/etc/phosh/phoc.ini" ] || sudo cp "$ST/usr/share/phosh/phoc.ini" "$ST/etc/phosh/phoc.ini"
-printf '\n[output:DSI-1]\nscale = 3.5\n' | sudo tee -a "$ST/etc/phosh/phoc.ini" >/dev/null
+printf '\n[output:DSI-1]\nscale = 3.25\n' | sudo tee -a "$ST/etc/phosh/phoc.ini" >/dev/null
+sudo install -d -o 1000 -g 1000 "$ST/home/mobian/.config" "$ST/home/mobian/.config/gtk-3.0"
+sudo install -o 1000 -g 1000 -m 644 "$R/tools/rootfs-phosh/gtk.css" "$ST/home/mobian/.config/gtk-3.0/"
 
 # usb0 (NCM from the initramfs): 172.16.42.1, NetworkManager hands out leases
 sudo tee "$ST/etc/NetworkManager/system-connections/usb0.nmconnection" >/dev/null <<'EOF'

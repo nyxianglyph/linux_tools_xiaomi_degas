@@ -65,6 +65,22 @@ void *dlsym(void *handle, const char *name)
 	return p;
 }
 
+/*
+ * Phosh offers the display scales that leave no remainder in either
+ * dimension of the mode. For 1220x2712 those are 1, 1.33 and 2, all too small
+ * to use. Let it offer the quarter steps as well, phoc renders them fine.
+ */
+float fmodf(float x, float y)
+{
+	static float (*real_fmodf)(float, float);
+
+	if ((x == 1220 || x == 2712) && y >= 1 && y <= 4 && y * 4 == (int)(y * 4))
+		return 0;
+	if (!real_fmodf)
+		real_fmodf = (float (*)(float, float))get_dlsym()(RTLD_NEXT, "fmodf");
+	return real_fmodf(x, y);
+}
+
 EGLBoolean eglChooseConfig(void *dpy, const EGLint *attr, void **cfg,
 			   EGLint size, EGLint *num)
 {

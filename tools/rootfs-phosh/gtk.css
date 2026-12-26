@@ -1,0 +1,8 @@
+/* The first 16 pixels at the left of the Xiaomi 14T screen are not visible */
+pos-osk-widget {
+  padding-left: 5px;
+}
+
+pos-input-surface box {
+  padding-left: 5px;
+}
