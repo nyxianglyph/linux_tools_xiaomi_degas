@@ -1,11 +1,13 @@
 [Unit]
 Description=Report the completed boot to LK
-ConditionPathExists=/dev/disk/by-partlabel/blackbox
+Requires=dev-disk-by\x2dpartlabel-blackbox.device dev-disk-by\x2dpartlabel-misc.device
+After=dev-disk-by\x2dpartlabel-blackbox.device dev-disk-by\x2dpartlabel-misc.device
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/local/sbin/degas-boot-ok
+ExecStart=/usr/local/sbin/degas-slot-ok
 
 [Install]
 WantedBy=multi-user.target

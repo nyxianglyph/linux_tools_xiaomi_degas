@@ -117,8 +117,15 @@ sudo install -D -m 755 "$R/out/eglshim/libdegas-eglshim.so" "$ST/usr/local/lib/l
 sudo mkdir -p "$ST/etc/environment.d" "$ST/etc/systemd/system/phosh.service.d"
 printf 'GSK_RENDERER=gl\nLD_PRELOAD=/usr/local/lib/libdegas-eglshim.so\n' |
 	sudo tee "$ST/etc/environment.d/90-degas.conf" >/dev/null
-printf '[Service]\nEnvironment=LD_PRELOAD=/usr/local/lib/libdegas-eglshim.so\nEnvironment=GSK_RENDERER=gl\n' |
-	sudo tee "$ST/etc/systemd/system/phosh.service.d/degas.conf" >/dev/null
+# chvt runs before the compositor: afterwards systemd can hang up the terminal
+# for it, which ends the compositor right after its start
+sudo tee "$ST/etc/systemd/system/phosh.service.d/degas.conf" >/dev/null <<'EOF'
+[Service]
+Environment=LD_PRELOAD=/usr/local/lib/libdegas-eglshim.so
+Environment=GSK_RENDERER=gl
+ExecStartPost=
+ExecStartPre=+chvt 7
+EOF
 
 sudo install -D -m 644 "$R/tools/rootfs-power/degas-memory.conf" \
 	"$ST/etc/systemd/system/user-1000.slice.d/degas-memory.conf"
@@ -135,6 +142,7 @@ sudo ln -sf /usr/lib/systemd/system/graphical.target "$ST/etc/systemd/system/def
 
 # LK slows down every start until it hears that a boot completed
 sudo install -D -m 755 "$R/tools/rootfs-boot/degas-boot-ok" "$ST/usr/local/sbin/degas-boot-ok"
+sudo install -m 755 "$R/tools/rootfs-boot/degas-slot-ok" "$ST/usr/local/sbin/degas-slot-ok"
 sudo install -D -m 644 "$R/tools/rootfs-boot/degas-boot-ok.service" "$ST/etc/systemd/system/degas-boot-ok.service"
 sudo mkdir -p "$ST/etc/systemd/system/multi-user.target.wants"
 sudo ln -sf /etc/systemd/system/degas-boot-ok.service \

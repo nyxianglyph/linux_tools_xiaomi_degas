@@ -1,0 +1,30 @@
+#!/usr/bin/python3
+"""Give slot B its boot attempts back.
+
+LK takes one for every start and changes to Android when none is left. Only
+the entry of slot B and the checksum change. The slot is not marked as
+successful, so a Linux that does not get here any more still ends in Android
+after seven starts.
+"""
+import os
+import struct
+import sys
+import zlib
+
+DEV = '/dev/disk/by-partlabel/misc'
+# struct bootloader_control in Android's bootloader_message.h
+RECORD, SIZE = 2048, 32
+MAGIC, CHECKSUM, SLOT_B = 4, 28, 14
+TRIES = 7 << 4
+
+fd = os.open(DEV, os.O_RDWR | os.O_SYNC)
+record = bytearray(os.pread(fd, SIZE, RECORD))
+if (record[MAGIC:MAGIC + 4] != b'BCAB'
+        or struct.unpack_from('<I', record, CHECKSUM)[0] != zlib.crc32(record[:CHECKSUM])):
+    sys.exit('degas-slot-ok: unknown boot control record, leaving it alone')
+slot, = struct.unpack_from('<H', record, SLOT_B)
+if slot & TRIES != TRIES:
+    struct.pack_into('<H', record, SLOT_B, slot | TRIES)
+    struct.pack_into('<I', record, CHECKSUM, zlib.crc32(record[:CHECKSUM]))
+    os.pwrite(fd, record, RECORD)
+print(f'degas-slot-ok: slot B had {(slot & TRIES) >> 4} attempts left')
