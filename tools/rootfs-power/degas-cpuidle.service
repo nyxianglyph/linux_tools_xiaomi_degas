@@ -1,0 +1,8 @@
+[Unit]
+Description=Power down idle CPUs
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/degas-cpuidle start
+ExecStop=/usr/local/sbin/degas-cpuidle stop

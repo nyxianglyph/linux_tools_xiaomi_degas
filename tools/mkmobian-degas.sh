@@ -195,6 +195,7 @@ sudo ln -sf /etc/systemd/system/degas-radio.service \
 sudo install -D -m 755 "$R/tools/rootfs-power/degas-lvts-load" "$ST/usr/local/sbin/degas-lvts-load"
 sudo install -D -m 644 "$R/tools/rootfs-power/degas-lvts.service" "$ST/etc/systemd/system/degas-lvts.service"
 sudo install -D -m 644 "$R/tools/rootfs-power/degas-lvts.conf" "$ST/etc/modprobe.d/degas-lvts.conf"
+sudo install -m 644 "$R/tools/rootfs-power/degas-power.conf" "$ST/etc/modprobe.d/degas-power.conf"
 sudo ln -sf /etc/systemd/system/degas-lvts.service \
 	"$ST/etc/systemd/system/multi-user.target.wants/degas-lvts.service"
 

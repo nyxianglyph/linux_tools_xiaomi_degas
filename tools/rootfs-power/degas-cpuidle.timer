@@ -1,0 +1,9 @@
+[Unit]
+Description=Power down idle CPUs once the firmware allows it
+
+[Timer]
+# the firmware refuses it in the first 40 s after power-on
+OnBootSec=42
+
+[Install]
+WantedBy=timers.target
