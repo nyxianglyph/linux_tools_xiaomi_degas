@@ -2,8 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # One GNSS session: runs the stock mnld daemon from Android slot A in a
 # private mount and network namespace and hands its NMEA stream to nmea.py.
-# The Android partitions are made read-only at the block layer first and
-# mounted ro; everything mnld writes goes to a tmpfs.
+# Everything mnld writes goes to a tmpfs.
 set -euo pipefail
 
 if [[ ${1:-} != --private ]]; then
@@ -16,75 +15,19 @@ flock -n 9 || { echo "degas-gnss: a session is already running" >&2; exit 1; }
 	{ echo "degas-gnss: gps_drv_dl_v051 is not loaded" >&2; exit 1; }
 
 lib=/usr/local/libexec/degas-gnss
-umask 077
-work=$(mktemp -d)
-root=$work/root
-mkdir "$root"
-mounts=()
 daemon=
 client=
-cleanup() {
-	local i pid
+stop_children() {
+	local pid
 	for pid in "$client" "$daemon"; do
 		if [[ -n $pid ]]; then
 			kill "$pid" 2>/dev/null || true
 			wait "$pid" 2>/dev/null || true
 		fi
 	done
-	for ((i = ${#mounts[@]} - 1; i >= 0; i--)); do umount "${mounts[i]}" || true; done
-	rm -f "$work"/*.img "$work"/*.apex
-	rmdir "$root" "$work"
 }
-trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
+. /usr/local/libexec/degas-stock/stock-root.sh
 
-# Block device of a logical partition of super, mapped on first use. The
-# modem services already map vendor_a.
-part_dev() {
-	local d sp
-	for d in /sys/class/block/dm-*; do
-		[[ -e $d && $(<"$d/dm/name") == "$1" ]] && { echo "/dev/${d##*/}"; return; }
-	done
-	sp=$(readlink -f /dev/disk/by-partlabel/super)
-	echo "/dev/$(/usr/local/sbin/lpmap "$sp" "$(<"/sys/class/block/${sp##*/}/dev")" "$1" 0)"
-}
-
-mount_part() {
-	local dev
-	dev=$(part_dev "$1_a")
-	blockdev --setro "$dev"
-	[[ $(blockdev --getro "$dev") == 1 ]]
-	mount -t erofs -o ro,nosuid,nodev "$dev" "$2"
-	mounts+=("$2")
-}
-mount_part system "$root"
-for p in vendor system_ext product odm; do
-	mount_part "$p" "$root/$p"
-done
-mount -t tmpfs -o nosuid,nodev tmpfs "$root/apex"
-mounts+=("$root/apex")
-
-for name in com.android.runtime com.android.i18n com.android.conscrypt com.android.tzdata; do
-	mkdir "$root/apex/$name"
-	apex=$root/system/apex/$name.apex
-	if [[ ! -f $apex ]]; then
-		# compressed APEX: the real one is a member of it
-		unzip -p "$root/system/apex/$name.capex" original_apex > "$work/$name.apex"
-		apex=$work/$name.apex
-	fi
-	unzip -p "$apex" apex_payload.img > "$work/$name.img"
-	fs=$(blkid -s TYPE -o value "$work/$name.img")
-	opts=loop,ro,nosuid,nodev
-	[[ $fs != ext4 ]] || opts+=,noload
-	mount -t "$fs" -o "$opts" "$work/$name.img" "$root/apex/$name"
-	mounts+=("$root/apex/$name")
-done
-
-mount -t tmpfs -o nosuid,size=32m tmpfs "$root/dev"
-mounts+=("$root/dev")
-mount -t tmpfs -o nosuid,nodev,size=64m tmpfs "$root/data"
-mounts+=("$root/data")
 install -d -o 1000 -g 1000 -m 0770 "$root/dev/socket" "$root/data/vendor/gps" "$root/data/agps_supl"
 install -m 0644 "$lib/gnss-properties.so" "$root/data/gnss-properties.so"
 # factory record, from the read-only nvdata mount of the modem services
@@ -92,16 +35,9 @@ record=/mnt/vendor/nvdata/APCFG/APRDEB/GPS
 if [[ -f $record && $(stat -c %s "$record") == 54 ]]; then
 	install -o root -g 1000 -m 0440 "$record" "$root/data/gps-factory"
 fi
-for node in null zero random urandom gpsdl0 gpsdl1 gps_emi; do
-	read -r major minor < <(stat -c '%t %T' "/dev/$node")
-	mknod -m 0600 "$root/dev/$node" c "$((16#$major))" "$((16#$minor))"
-	chown 1000:1000 "$root/dev/$node"
-done
+stock_devices gpsdl0 gpsdl1 gps_emi
 
-libraries=/vendor/lib64/mt6897:/vendor/lib64/hw:/vendor/lib64:/odm/lib64:/system_ext/lib64:/product/lib64:/system/lib64:/apex/com.android.runtime/lib64/bionic:/apex/com.android.i18n/lib64:/apex/com.android.conscrypt/lib64
-env -i PATH=/usr/bin:/usr/sbin LD_LIBRARY_PATH="$libraries" \
-	chroot --userspec=1000:1000 --groups=1000 "$root" \
-	/system/bin/env LD_PRELOAD=/data/gnss-properties.so /vendor/bin/mnld \
+"${stock_chroot[@]}" LD_PRELOAD=/data/gnss-properties.so /vendor/bin/mnld \
 	9>&- </dev/null >&2 &
 daemon=$!
 # keep the socket that systemd passed on stdin for the background client

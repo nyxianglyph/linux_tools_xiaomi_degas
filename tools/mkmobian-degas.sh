@@ -228,9 +228,12 @@ done
 # GNSS: the stock mnld from slot A, started by GeoClue through a socket
 G=$R/tools/rootfs-gnss
 mkdir -p "$R/out/gnss"
-$CLANG --target=aarch64-linux-android35 -O2 -fPIC -ffreestanding -shared -nostdlib -fuse-ld=lld \
-	-Wl,--allow-shlib-undefined,--hash-style=both,-z,max-page-size=16384 \
-	-o "$R/out/gnss/gnss-properties.so" "$G/gnss-properties.c"
+bionic_so() {
+	$CLANG --target=aarch64-linux-android35 -O2 -fPIC -ffreestanding -shared -nostdlib -fuse-ld=lld \
+		-Wl,--allow-shlib-undefined,--hash-style=both,-z,max-page-size=16384 -o "$1" "$2"
+}
+bionic_so "$R/out/gnss/gnss-properties.so" "$G/gnss-properties.c"
+sudo install -D -m 644 "$R/tools/rootfs-stock/stock-root.sh" "$ST/usr/local/libexec/degas-stock/stock-root.sh"
 sudo install -D -m 755 "$G/degas-gnss" "$ST/usr/local/sbin/degas-gnss"
 sudo install -D -m 644 "$G/nmea.py" "$ST/usr/local/libexec/degas-gnss/nmea.py"
 sudo install -m 644 "$R/out/gnss/gnss-properties.so" "$ST/usr/local/libexec/degas-gnss/"
