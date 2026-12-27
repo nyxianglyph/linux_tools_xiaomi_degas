@@ -1,7 +1,8 @@
 [Unit]
 Description=degas Wi-Fi (MT6897 consys) module load
 After=systemd-modules-load.service local-fs.target
-Before=NetworkManager.service
+# not before NetworkManager: that held Phosh back by 4.4 s (2026-12-27), and
+# NetworkManager picks wlan0 up whenever it appears
 
 [Service]
 Type=oneshot
