@@ -1,0 +1,15 @@
+[Unit]
+Description=Leave out CPU speed that only makes heat
+After=phosh.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# A real-time thread asks for full speed when it wakes. That takes 1.4 ms to
+# arrive, long after a 30 us interrupt thread is done, and cpu4-6 spent 14% of
+# the time at 3.2 GHz with the screen off (2026-12-27). The touch threads keep
+# it: the compositor runs right after them.
+ExecStart=/bin/sh -c 'for t in $$(pgrep "^irq/.*-(spi0[.]0|11012000[.]spi)$$"); do uclampset -m 1024 -p $$t; done'
+ExecStart=/usr/sbin/sysctl -qw kernel.sched_util_clamp_min_rt_default=128
+# cpu7 finishes the same work at 3.0 and at 3.35 GHz
+ExecStart=/bin/sh -c 'echo 3000000 > /sys/devices/system/cpu/cpufreq/policy7/scaling_max_freq'
