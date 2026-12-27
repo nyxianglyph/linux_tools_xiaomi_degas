@@ -113,6 +113,8 @@ for t in sleep suspend hibernate hybrid-sleep suspend-then-hibernate; do
 	sudo ln -sf /dev/null "$ST/etc/systemd/system/$t.target"
 done
 
+sudo install -D -m 644 "$R/tools/rootfs-power/degas-journal.conf" \
+	"$ST/etc/systemd/journald.conf.d/zz-degas.conf"
 # GTK 4.24 still asks eglChooseConfig for no API (ES1 default) and gets no
 # config from Mesa without GLES1, then draws with cairo: the shim adds ES2
 CLANG=$DEGAS_CLANG/clang
