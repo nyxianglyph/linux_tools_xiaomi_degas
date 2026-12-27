@@ -113,6 +113,11 @@ for t in sleep suspend hibernate hybrid-sleep suspend-then-hibernate; do
 	sudo ln -sf /dev/null "$ST/etc/systemd/system/$t.target"
 done
 
+# No device here takes firmware from fwupd; it woke up every hour
+for u in fwupd.service fwupd-refresh.timer; do
+	sudo ln -sf /dev/null "$ST/etc/systemd/system/$u"
+done
+
 sudo install -D -m 644 "$R/tools/rootfs-power/degas-journal.conf" \
 	"$ST/etc/systemd/journald.conf.d/zz-degas.conf"
 # GTK 4.24 still asks eglChooseConfig for no API (ES1 default) and gets no
