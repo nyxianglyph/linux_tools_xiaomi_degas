@@ -1,0 +1,46 @@
+#!/bin/sh
+# Let the GPU clock follow the load. The kernel leaves it at 1400 MHz and sends
+# no request to the GPUEB firmware until this runs. A boot that hangs here
+# leaves the stamp behind and the next one skips it.
+# usage: degas-gpufreq start|stop
+set -u
+GPU=/sys/class/devfreq/13000000.gpu
+STAMP=/var/lib/degas-gpufreq.loading
+
+put() { echo "$2" > "$GPU/$1" || { echo "degas-gpufreq: $1 does not take $2"; rm -f "$STAMP"; exit 1; }; }
+
+case ${1:-} in
+stop)
+	put governor userspace
+	put userspace/set_freq 1400000000
+	exit 0 ;;
+start) ;;
+*) sed -n 's/^# usage: //p' "$0"; exit 2 ;;
+esac
+
+if [ -e "$STAMP" ]; then
+	echo "degas-gpufreq: the previous start did not finish, skipping (remove $STAMP to retry)"
+	exit 0
+fi
+# panthor is loaded by udev
+tries=100
+until [ -w "$GPU/governor" ]; do
+	tries=$((tries - 1))
+	[ "$tries" -gt 0 ] || { echo "degas-gpufreq: no $GPU"; exit 1; }
+	sleep 0.1
+done
+touch "$STAMP"; sync
+# Below 403 MHz the voltage falls by 10% only, but a frame takes longer
+put min_freq 403000000
+# The kernel keeps the old clock and reports success when the GPUEB fails
+put userspace/set_freq 403000000
+if [ "$(cat "$GPU/cur_freq")" != 403000000 ]; then
+	echo "degas-gpufreq: the GPUEB took no request, not trying again (remove $STAMP to retry)"
+	exit 1
+fi
+put governor simple_ondemand
+# 50 ms is six frames of the 120 Hz display
+put polling_interval 20
+sleep 10
+rm -f "$STAMP"; sync
+echo "degas-gpufreq: the GPU clock follows the load"

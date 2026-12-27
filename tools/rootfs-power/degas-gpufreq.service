@@ -1,0 +1,10 @@
+[Unit]
+Description=Let the GPU clock follow the load
+After=phosh.service
+
+[Service]
+# not oneshot: the 10 s before the stamp goes would hold up graphical.target
+Type=exec
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/degas-gpufreq start
+ExecStop=/usr/local/sbin/degas-gpufreq stop

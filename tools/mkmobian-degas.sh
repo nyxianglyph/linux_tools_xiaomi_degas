@@ -158,6 +158,10 @@ sudo mkdir -p "$ST/etc/systemd/system/graphical.target.wants"
 sudo ln -sf /usr/lib/systemd/system/phosh.service \
 	"$ST/etc/systemd/system/graphical.target.wants/phosh.service"
 sudo ln -sf /usr/lib/systemd/system/graphical.target "$ST/etc/systemd/system/default.target"
+sudo install -D -m 755 "$R/tools/rootfs-power/degas-gpufreq" "$ST/usr/local/sbin/degas-gpufreq"
+sudo install -m 644 "$R/tools/rootfs-power/degas-gpufreq.service" "$ST/etc/systemd/system/degas-gpufreq.service"
+sudo ln -sf /etc/systemd/system/degas-gpufreq.service \
+	"$ST/etc/systemd/system/graphical.target.wants/degas-gpufreq.service"
 
 # LK slows down every start until it hears that a boot completed
 sudo install -D -m 755 "$R/tools/rootfs-boot/degas-boot-ok" "$ST/usr/local/sbin/degas-boot-ok"
