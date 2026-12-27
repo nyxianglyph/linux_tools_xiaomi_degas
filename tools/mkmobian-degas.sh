@@ -145,7 +145,10 @@ EOF
 
 sudo install -D -m 644 "$R/tools/rootfs-power/degas-memory.conf" \
 	"$ST/etc/systemd/system/user-1000.slice.d/degas-memory.conf"
-for u in mobi.phosh.Shell mobi.phosh.OSK; do
+# D-Bus starts the menu applications that are DBusActivatable, the other units
+# start applications of their own: none of them inherits the speed of Phosh
+for u in mobi.phosh.Shell mobi.phosh.OSK dbus flatpak-portal calls-daemon \
+	sm.puri.Chatty-daemon gnome-clocks; do
 	sudo install -D -m 644 "$R/tools/rootfs-power/degas-speed.conf" \
 		"$ST/etc/systemd/user/$u.service.d/degas-speed.conf"
 done
