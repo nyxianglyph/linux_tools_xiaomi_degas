@@ -51,8 +51,9 @@ def call_state(bus):
 
 
 class Audio:
-    def __init__(self, fd):
+    def __init__(self, fd, memory):
         self.fd = fd
+        self.memory = memory
         self.stack = ExitStack()
         self.mute = None
         self.muted = None
@@ -71,7 +72,7 @@ class Audio:
         muted = state != ACTIVE or muted
         if self.mute is None:
             self.mute, self.hands_free = self.stack.enter_context(
-                conversation(self.fd, muted))
+                conversation(self.fd, muted, self.memory))
             self.loud = False
             logging.info('speech connected')
         elif self.muted != muted:
@@ -88,14 +89,15 @@ def main():
     from gi.repository import GLib, GLibUnix
 
     logging.basicConfig(level=logging.INFO, format='%(message)s')
-    if (os.getenv('LISTEN_FDS'), os.getenv('LISTEN_FDNAMES'),
-            os.getenv('LISTEN_PID')) != ('1', 'speech', str(os.getpid())):
+    names = os.getenv('LISTEN_FDNAMES', '').split(':')
+    if names[0] != 'speech' or os.getenv('LISTEN_PID') != str(os.getpid()):
         raise RuntimeError('expected ccci_aud via systemd OpenFile')
     fd = 3
+    memory = 4 if names[1:] == ['parameters'] else None
     os.set_inheritable(fd, False)
     os.set_blocking(fd, False)
     startup(fd)
-    audio = Audio(fd)
+    audio = Audio(fd, memory)
     DBusGMainLoop(set_as_default=True)
     bus = dbus.SystemBus()
     loop = GLib.MainLoop()

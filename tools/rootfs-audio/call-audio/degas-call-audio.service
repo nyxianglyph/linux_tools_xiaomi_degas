@@ -1,6 +1,7 @@
 [Unit]
 Description=degas modem speech routing
-After=degas-modem-ready.service ModemManager.service user@1000.service
+After=degas-modem-ready.service ModemManager.service user@1000.service degas-speech-params.service
+Wants=degas-speech-params.service
 Requires=degas-modem-ready.service
 ConditionPathExists=/dev/ccci_aud
 
@@ -8,6 +9,7 @@ ConditionPathExists=/dev/ccci_aud
 User=mobian
 SupplementaryGroups=audio
 OpenFile=/dev/ccci_aud:speech
+OpenFile=/dev/ccci_raw_usip:parameters:graceful
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
 ExecStart=/usr/bin/python3 -EsB /usr/libexec/degas-call-audio/calls.py
 Restart=on-failure

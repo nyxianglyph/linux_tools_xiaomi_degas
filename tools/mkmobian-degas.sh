@@ -250,8 +250,10 @@ sudo install -m 644 "$R"/tools/rootfs-audio/ucm/*.conf "$ST/usr/share/alsa/ucm2/
 # Call audio: connects the modem speech path of the AFE while a call is up
 sudo install -d -m 755 "$ST/usr/libexec/degas-call-audio"
 sudo install -m 644 "$R"/tools/rootfs-audio/call-audio/*.py "$ST/usr/libexec/degas-call-audio/"
-sudo install -m 644 "$R/tools/rootfs-audio/call-audio/degas-call-audio.service" \
-	"$ST/etc/systemd/system/degas-call-audio.service"
+sudo install -m 644 "$R"/tools/rootfs-audio/call-audio/*.service "$ST/etc/systemd/system/"
+bionic_so "$R/out/gnss/speech-params.so" "$R/tools/rootfs-audio/call-audio/speech-params.c"
+sudo install -m 644 "$R/out/gnss/speech-params.so" "$ST/usr/local/libexec/degas-stock/"
+sudo install -m 755 "$R/tools/rootfs-audio/call-audio/degas-speech-params" "$ST/usr/local/sbin/"
 sudo ln -sf /etc/systemd/system/degas-call-audio.service \
 	"$ST/etc/systemd/system/multi-user.target.wants/degas-call-audio.service"
 

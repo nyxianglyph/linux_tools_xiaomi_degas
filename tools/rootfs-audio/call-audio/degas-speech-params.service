@@ -1,0 +1,11 @@
+[Unit]
+Description=Speech parameters of the modem
+After=degas-modem-ready.service
+ConditionPathExists=/dev/ccci_raw_usip
+# not tried in a real call yet; create the file to switch it on
+ConditionPathExists=/etc/degas-speech-params.enabled
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/degas-speech-params

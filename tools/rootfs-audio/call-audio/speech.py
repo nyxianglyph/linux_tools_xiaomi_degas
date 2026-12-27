@@ -7,27 +7,34 @@ import select
 import struct
 import time
 
+from enhancement import EARPIECE, SPEAKER, load
+
 # eccci/inc/ccci_core.h, port_cfg.c (ccci_aud uses PORT_F_USER_HEADER).
 TX, RX = 5, 4
 MAGIC = 0xffffffff
 UL_MUTE, DL_MUTE = 0x2f02, 0x2f03
 ON, OFF = 0x2f20, 0x2f21
+PARAMETERS = 0x2f7b
 
 
 def mailbox(command, value=0):
     return struct.pack('<IHHII', MAGIC, value, command, TX, 0)
 
 
-def speech_on(muted=False):
-    # SpeechDriverNormal::configSpeechInfo, normal call, no DSP or EMI.
+def speech_info(command, muted, place):
+    # SpeechDriverNormal::configSpeechInfo, normal call, no DSP.
     info = bytearray(128)
     info[2] = 3  # PCM 48 kHz
+    if place:
+        info[4] = 2  # SpeechShareMemGen95
+        info[5] = 1  # the parameters are valid
+        struct.pack_into('<II', info, 0x14, *place)
     info[0x11] = int(muted)
     info[0x12] = 2  # speechEnhancementMaskWrapper(0)
     info[0x54] = 2  # dual smart PA
     body = struct.pack('<HHH', 0xa2a2, 0x19, len(info)) + info
     # port_dev_write replaces data[1] with the length including ccci_header.
-    return struct.pack('<IIIHH', 0, len(body), TX, len(body), ON) + body
+    return struct.pack('<IIIHH', 0, len(body), TX, len(body), command) + body
 
 
 def exchange(fd, packet):
@@ -78,11 +85,14 @@ def startup(fd):
 
 
 @contextlib.contextmanager
-def conversation(fd, muted):
+def conversation(fd, muted, memory):
     """Stop speech even when MD1 received SpeechOn but its ACK was lost."""
     from route import route
-    with route() as (gate, hands_free):
+    places = load(memory)
+    silent = True
+    with route() as (gate, loudspeaker):
         def update(disabled):
+            nonlocal silent
             # Disconnect both channels before muting and only reconnect
             # after an explicit unmute acknowledgement.
             if disabled:
@@ -90,11 +100,18 @@ def conversation(fd, muted):
             exchange(fd, mailbox(UL_MUTE, int(disabled)))
             if not disabled:
                 gate(False)
+            silent = disabled
             logging.info('uplink %s', 'muted' if disabled else 'enabled')
+
+        def hands_free(enabled):
+            place = places.get(SPEAKER if enabled else EARPIECE)
+            if place:
+                exchange(fd, speech_info(PARAMETERS, silent, place))
+            loudspeaker(enabled)
 
         gate(True)
         try:
-            exchange(fd, speech_on(True))
+            exchange(fd, speech_info(ON, True, places.get(EARPIECE)))
             exchange(fd, mailbox(DL_MUTE, 0))
             update(muted)
             yield update, hands_free

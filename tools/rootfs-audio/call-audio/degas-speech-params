@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-only
+# Has the stock parser turn the tuning files of Android slot A into the echo
+# and noise control parameters of the modem, one set for each output. Without
+# them the far end of a call hears itself.
+set -euo pipefail
+
+if [[ ${1:-} != --private ]]; then
+	exec unshare --mount --net --propagation private -- "$0" --private "$@"
+fi
+. /usr/local/libexec/degas-stock/stock-root.sh
+
+install -m 0644 /usr/local/libexec/degas-stock/speech-params.so "$root/data/speech-params.so"
+stock_devices
+
+out=/run/degas-speech-params
+install -d -m 0755 "$out"
+for output in earpiece:1 speaker:2; do
+	"${stock_chroot[@]}" SPEECH_OUTPUT="${output#*:}" LD_PRELOAD=/data/speech-params.so \
+		/system/bin/toybox true </dev/null >"$work/parameters"
+	install -m 0644 "$work/parameters" "$out/${output%:*}.bin"
+done
