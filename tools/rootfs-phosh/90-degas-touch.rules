@@ -1,0 +1,3 @@
+# Report touches at 240 Hz. At the default 135 Hz some frames of the 120 Hz
+# panel get two reports and scrolling moves in uneven steps.
+ACTION!="remove", SUBSYSTEM=="spi", DRIVER=="focaltech-ft3683", TEST=="report_rate", ATTR{report_rate}="1"
