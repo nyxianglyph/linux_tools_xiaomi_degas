@@ -1,0 +1,11 @@
+[Unit]
+Description=degas CPU and SoC temperatures
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/degas-lvts-load
+TimeoutStartSec=30
+
+[Install]
+WantedBy=multi-user.target

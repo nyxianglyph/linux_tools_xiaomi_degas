@@ -1,0 +1,18 @@
+#!/bin/sh
+# Load the CPU and SoC temperature driver. It reads registers that only the
+# bootloader set up. A load that takes the phone down leaves the stamp behind,
+# and the next boot skips it instead of looping.
+# usage: degas-lvts-load
+set -u
+stamp=/var/lib/degas-lvts.loading
+
+if [ -e "$stamp" ]; then
+	echo "degas-lvts: the previous load did not finish, skipping (remove $stamp to retry)"
+	exit 0
+fi
+touch "$stamp" && sync || exit 1
+rc=0
+# the probe reads every sensor once before modprobe returns
+modprobe lvts_mt6897_ro || { echo "degas-lvts: modprobe failed"; rc=1; }
+rm -f "$stamp"; sync
+exit $rc

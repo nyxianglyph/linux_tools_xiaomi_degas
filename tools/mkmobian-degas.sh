@@ -184,6 +184,13 @@ sudo install -D -m 644 "$R/tools/rootfs-wifi/degas-radio.service" "$ST/etc/syste
 sudo ln -sf /etc/systemd/system/degas-radio.service \
 	"$ST/etc/systemd/system/multi-user.target.wants/degas-radio.service"
 
+# CPU and SoC temperatures, guarded like Wi-Fi
+sudo install -D -m 755 "$R/tools/rootfs-power/degas-lvts-load" "$ST/usr/local/sbin/degas-lvts-load"
+sudo install -D -m 644 "$R/tools/rootfs-power/degas-lvts.service" "$ST/etc/systemd/system/degas-lvts.service"
+sudo install -D -m 644 "$R/tools/rootfs-power/degas-lvts.conf" "$ST/etc/modprobe.d/degas-lvts.conf"
+sudo ln -sf /etc/systemd/system/degas-lvts.service \
+	"$ST/etc/systemd/system/multi-user.target.wants/degas-lvts.service"
+
 # Modem: read-only NV views, the CCCI owner (modem boot + NV file service)
 # and the ModemManager fork with the MediaTek MIPC plugin (build-mm-mtk.sh),
 # which replaces the distribution binary through a drop-in
